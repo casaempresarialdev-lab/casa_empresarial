@@ -42,10 +42,13 @@ interface Props {
   tipoContrato: string | null
   /** Documentos obrigatórios já enviados antes */
   docsExistentes: string[]
+  /** Foto obrigatória (link do candidato); se já houver uma na ficha, não precisa enviar de novo */
+  fotoObrigatoria?: boolean
+  fotoExistente?: boolean
 }
 
 // Etapas do preenchimento: cada uma valida os próprios campos antes de avançar
-export function AutoCadastroForm({ enviar: enviarDados, onConcluido, semCartao, employeeName, companyName, inicial, tipoContrato, docsExistentes }: Props) {
+export function AutoCadastroForm({ enviar: enviarDados, onConcluido, semCartao, employeeName, companyName, inicial, tipoContrato, docsExistentes, fotoObrigatoria = false, fotoExistente = false }: Props) {
   const painel = !!onConcluido
   // "ROGELSON" → "Rogelson" no título
   const nomeTitulo = employeeName.split(' ')[0].toLowerCase().replace(/^\p{L}/u, (l) => l.toUpperCase())
@@ -68,6 +71,8 @@ export function AutoCadastroForm({ enviar: enviarDados, onConcluido, semCartao, 
   const [docsFaltando, setDocsFaltando] = useState<string[]>([])
   const [foto, setFoto] = useState<File | null>(null)
   const [fotoPreview, setFotoPreview] = useState<string | null>(null)
+  const [fotoFaltando, setFotoFaltando] = useState(false)
+  const exigeFoto = fotoObrigatoria && !fotoExistente
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
   const [enviado, setEnviado] = useState(false)
@@ -103,6 +108,11 @@ export function AutoCadastroForm({ enviar: enviarDados, onConcluido, semCartao, 
   }
 
   async function enviar(d: AutoCadastroInput) {
+    if (exigeFoto && !foto) {
+      setFotoFaltando(true)
+      toast.error('Adicione uma foto sua para concluir.')
+      return
+    }
     setEnviando(true)
     setErro('')
     const fd = new FormData()
@@ -250,11 +260,17 @@ export function AutoCadastroForm({ enviar: enviarDados, onConcluido, semCartao, 
 
         {/* ── 4. Foto ── */}
         <div className={etapa === 3 ? 'flex flex-col gap-4' : 'hidden'}>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{painel ? 'Opcional: a foto aparece na ficha do funcionário.' : 'Opcional: a foto aparece na sua ficha na empresa.'}</p>
+          <p className="text-sm" style={{ color: fotoFaltando ? 'var(--color-error)' : 'var(--color-text-muted)' }}>
+            {exigeFoto
+              ? 'Obrigatória: envie uma foto sua, de rosto, para a sua ficha na empresa.'
+              : fotoObrigatoria
+                ? 'Sua foto já está na ficha. Se quiser, envie outra para trocar.'
+                : painel ? 'Opcional: a foto aparece na ficha do funcionário.' : 'Opcional: a foto aparece na sua ficha na empresa.'}
+          </p>
           <FotoPicker
             preview={fotoPreview}
             alt="Sua foto"
-            onPick={(file) => { setFoto(file); setFotoPreview(URL.createObjectURL(file)) }}
+            onPick={(file) => { setFoto(file); setFotoPreview(URL.createObjectURL(file)); setFotoFaltando(false) }}
             onRemove={() => { setFoto(null); setFotoPreview(null) }}
             disabled={enviando}
           />

@@ -28,7 +28,7 @@ export default async function AutoCadastroPage({ params }: { params: Promise<{ t
 
   const [{ data: employee }, { data: company }] = await Promise.all([
     admin.from('employees')
-      .select('nome, cargo, cpf, rg, nascimento, telefone, email, grau_instrucao, dependentes, pis_pasep, serie_ctps, certificado_reservista, dados_bancarios, tipo_contrato, doc_cpf_path, doc_ctps_path, doc_comprovante_residencia_path')
+      .select('nome, cargo, cpf, rg, nascimento, telefone, email, grau_instrucao, dependentes, pis_pasep, serie_ctps, certificado_reservista, dados_bancarios, tipo_contrato, doc_cpf_path, doc_ctps_path, doc_comprovante_residencia_path, foto_path')
       .eq('id', tokenRow.employee_id)
       .maybeSingle(),
     admin.from('companies').select('nome_fantasia, razao_social, cor_primaria').eq('id', tokenRow.company_id).maybeSingle(),
@@ -82,6 +82,8 @@ export default async function AutoCadastroPage({ params }: { params: Promise<{ t
           dados_bancarios: employee?.dados_bancarios ?? '',
         }}
         tipoContrato={employee?.tipo_contrato ?? null}
+        fotoObrigatoria
+        fotoExistente={!!employee?.foto_path}
         docsExistentes={[
           employee?.doc_cpf_path ? 'cpf' : null,
           employee?.doc_ctps_path ? 'ctps' : null,

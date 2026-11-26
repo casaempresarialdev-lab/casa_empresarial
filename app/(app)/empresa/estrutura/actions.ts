@@ -8,9 +8,9 @@ import { cargoSchema, departamentoSchema } from '@/lib/validations/estrutura'
 import { normalizarValor } from '../../pessoas/funcionarios/components/ficha/ficha-config'
 import { criaCiclo } from './tipos'
 
-/** Faz parte de Minha Empresa. Colaborador não altera a estrutura. */
+/** Pessoas → Organograma. Colaborador não altera a estrutura. */
 async function bloqueio(companyId: string) {
-  const negado = await semAcesso('sistema.empresa', companyId)
+  const negado = await semAcesso('pessoas.organograma', companyId)
   if (negado) return negado
   const auth = await requireGestor(companyId)
   return 'error' in auth ? { error: auth.error as string } : null
@@ -18,7 +18,7 @@ async function bloqueio(companyId: string) {
 type Admin = ReturnType<typeof createAdminClient>
 
 function revalidar() {
-  revalidatePath('/empresa')
+  revalidatePath('/pessoas/organograma')
   revalidatePath('/admin/usuarios')
   revalidatePath('/pessoas/funcionarios')
   revalidatePath('/pessoas/vagas')
@@ -144,7 +144,7 @@ export async function moverCargoAction(companyId: string, id: string, superiorId
     .eq('id', id)
     .eq('company_id', companyId)
   if (error) return { error: error.message }
-  revalidatePath('/empresa')
+  revalidatePath('/pessoas/organograma')
   return { success: true as const }
 }
 

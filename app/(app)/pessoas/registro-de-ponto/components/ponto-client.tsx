@@ -19,6 +19,7 @@ import { minutosTrabalhados, rotuloBatida } from '@/lib/ponto'
 import { faixasDeHorario, horaDe } from '@/lib/validations/ponto'
 import { deleteTimeRecordAction } from '../actions'
 import type { AjusteEquipe, AusenciaEquipe, TimeRecord } from '../queries'
+import type { Company } from '../../../empresa/queries'
 import { AbaAusencias } from './aba-ausencias'
 import { Aprovacoes } from './aprovacoes'
 import { ModalPonto } from './modal-ponto'
@@ -33,6 +34,8 @@ interface Props {
   ajustes: AjusteEquipe[]
   ausencias: AusenciaEquipe[]
   companyId: string
+  /** Marca e cor da empresa, para o PDF */
+  company: Company | null
   mes: number
   ano: number
   abaInicial: number
@@ -263,7 +266,7 @@ function ModalDetalhar({ entry, onClose }: { entry: DayEntry; onClose: () => voi
 }
 
 // Registro de ponto da equipe: lista do mês e aprovação dos ajustes pedidos pelos colaboradores
-export function PontoClient({ records, employees, rules, exceptions, feriados, ajustes, ausencias, companyId, mes, ano, abaInicial }: Props) {
+export function PontoClient({ records, employees, rules, exceptions, feriados, ajustes, ausencias, companyId, company, mes, ano, abaInicial }: Props) {
   const router = useRouter()
 
   const [aba, setAba] = useState(abaInicial)
@@ -368,45 +371,38 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
     if (!('error' in r)) router.refresh()
   }
 
+  // PDF no padrão dos relatórios (só a marca, títulos da tabela na cor da empresa)
   async function exportarPDF() {
-    const { jsPDF } = await import('jspdf')
-    const doc = new jsPDF({ orientation: 'landscape' })
-    doc.setFontSize(14)
-    doc.text(`Registro de Ponto — ${MESES[mes - 1]} ${ano}`, 14, 16)
-
     const hasFuncCol = !filterEmployee
-    const headers = [
-      ...(hasFuncCol ? ['Funcionário'] : []),
-      'Data', 'Previsto', 'Registros', 'Horas', 'Situação',
-    ]
-    const rows = visiveis.map(e => [
-      ...(hasFuncCol ? [e.empNome] : []),
-      `${formatDate(e.date)} ${weekday(e.date)}`,
-      getPrevistoLabel(e.dayResult),
-      textoBatidas(e.record),
-      horasTrabalhadas(e.record),
-      e.sit.label,
-    ])
-
-    const colW = hasFuncCol ? [44, 30, 24, 110, 22, 28] : [30, 24, 150, 22, 28]
-    const rowH = 7
-    let y = 24
-    doc.setFontSize(8)
-    doc.setFont('helvetica', 'bold')
-    let x = 10
-    headers.forEach((h, i) => { doc.text(h, x + 2, y + 5); x += colW[i] })
-    y += rowH
-    doc.setFont('helvetica', 'normal')
-    rows.forEach(row => {
-      if (y > 190) { doc.addPage(); y = 14 }
-      x = 10
-      row.forEach((cell, i) => {
-        doc.text(String(cell).slice(0, Math.floor(colW[i] / 1.5)), x + 2, y + 5)
-        x += colW[i]
-      })
-      y += rowH
-    })
-    doc.save(`registro-ponto-${mes}-${ano}.pdf`)
+    const pessoa = filterEmployee ? employees.find((e) => e.id === filterEmployee)?.nome : null
+    const dados = {
+      subtitulo: `${MESES[mes - 1]} ${ano}${pessoa ? ` · ${pessoa}` : ''}`,
+      colunas: [...(hasFuncCol ? ['Funcionário'] : []), 'Data', 'Previsto', 'Registros', 'Horas', 'Situação'],
+      larguras: hasFuncCol ? [44, 30, 24, 110, 22, 28] : [30, 24, 150, 22, 28],
+      linhas: visiveis.map(e => [
+        ...(hasFuncCol ? [e.empNome] : []),
+        `${formatDate(e.date)} ${weekday(e.date)}`,
+        getPrevistoLabel(e.dayResult),
+        textoBatidas(e.record),
+        horasTrabalhadas(e.record),
+        e.sit.label,
+      ]),
+      geradoEm: new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date()),
+    }
+    try {
+      await toast.promise((async () => {
+        const [{ pdf }, { RegistroPontoPdf }] = await Promise.all([import('@react-pdf/renderer'), import('./registro-ponto-pdf')])
+        const blob = await pdf(<RegistroPontoPdf company={company} d={dados} />).toBlob()
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `registro-ponto-${mes}-${ano}.pdf`
+        a.click()
+        URL.revokeObjectURL(url)
+      })(), { loading: 'Gerando o PDF…', success: 'PDF baixado.', error: 'Não foi possível gerar o PDF.' })
+    } catch {
+      // A mensagem de erro já apareceu
+    }
   }
 
   async function exportarExcel() {

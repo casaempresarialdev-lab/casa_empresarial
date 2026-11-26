@@ -22,7 +22,7 @@ function Bolinha({ id }: { id: string }) {
   return <span className="w-3 h-3 rounded-full shrink-0 mx-1" style={{ backgroundColor: corDepartamento(id) }} />
 }
 
-// Aba Estrutura de Minha Empresa: organograma, departamentos e cargos, que alimentam Vagas e a ficha da Equipe
+// Pessoas → Organograma: organograma, departamentos e cargos, que alimentam Vagas e a ficha da Equipe
 export function EstruturaClient({ companyId, departamentos, cargos, ativa }: { companyId: string; departamentos: Departamento[]; cargos: Cargo[]; ativa: boolean }) {
   const router = useRouter()
   const [aba, setAba] = useState(0)
@@ -59,8 +59,9 @@ export function EstruturaClient({ companyId, departamentos, cargos, ativa }: { c
 
   return (
     <>
-      <div className="app-card p-5">
+      {/* Guias fora da caixa de conteúdo; Organograma é a padrão */}
       <Tabs labels={['Organograma', 'Departamentos', 'Cargos']} step={aba} onSelect={setAba} />
+      <div className="app-card p-5">
 
       <div className={aba === 0 ? undefined : 'hidden'}>
         <Organograma

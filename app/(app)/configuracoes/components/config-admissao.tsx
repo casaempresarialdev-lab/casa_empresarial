@@ -201,11 +201,11 @@ export function ConfigAdmissao({ companyId, inicial, clinicas }: { companyId: st
       >
         <div className="flex flex-col gap-5">
           <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-            Usado na etapa &quot;Encaminhar para exame&quot;. Clínicas e guias são salvas na hora; o e-mail, no botão Salvar.
+            Usado na etapa &quot;Encaminhar para exame&quot;. A guia geral é salva na hora; o e-mail, no botão Salvar.
           </p>
           <ConfigExame
             companyId={companyId}
-            clinicas={clinicas}
+            clinicas={clinicas.length}
             guiaGeral={inicial.exame_guia_path ? { path: inicial.exame_guia_path, nome: inicial.exame_guia_nome ?? 'Guia de encaminhamento' } : null}
           />
           <div className="flex flex-col gap-5 border-t pt-4" style={{ borderColor: 'var(--color-card-border)' }}>

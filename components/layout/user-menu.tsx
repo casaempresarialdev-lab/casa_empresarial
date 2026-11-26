@@ -240,12 +240,12 @@ export function UserMenu({ userName, userEmail, userAvatar, companies = [], comp
               <Icon name="star" size={16} /> Meu Plano
             </Link>}
             {pode(permissoes, 'sistema.configuracoes') && <Link
-              href="/configuracoes"
+              href="/personalizacao"
               onClick={closeAll}
               className="flex items-center gap-3 px-4 py-2 text-sm hover:bg-gray-50 transition-colors"
               style={{ color: 'var(--color-sidebar-text)' }}
             >
-              <Icon name="settings" size={16} /> Configurações
+              <Icon name="palette" size={16} /> Personalização
             </Link>}
           </nav>
 

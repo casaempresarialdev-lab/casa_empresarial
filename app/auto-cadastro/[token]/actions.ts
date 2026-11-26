@@ -20,6 +20,13 @@ export async function submitOnboardingAction(
   if (tokenRow.used_at) return { error: 'Este link já foi utilizado.' }
   if (new Date(tokenRow.expires_at) < new Date()) return { error: 'Este link expirou.' }
 
+  // Foto obrigatória pelo link do candidato (dispensada se a ficha já tiver uma)
+  const foto = formData.get('doc_foto')
+  if (!(foto instanceof File) || foto.size === 0) {
+    const { data: ficha } = await admin.from('employees').select('foto_path').eq('id', tokenRow.employee_id).maybeSingle()
+    if (!ficha?.foto_path) return { error: 'Envie uma foto sua para concluir.' }
+  }
+
   const r = await salvarDadosAdmissao(admin, {
     employeeId: tokenRow.employee_id as string,
     companyId: tokenRow.company_id as string,

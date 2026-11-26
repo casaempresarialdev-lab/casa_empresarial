@@ -1,5 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/server'
-import { gerarCartaPdf } from '@/lib/admissao-carta-pdf'
+import { baixarLogoCarta, gerarCartaPdf } from '@/lib/admissao-carta-pdf'
 import { fmtDataHora } from '@/lib/validations/admissao'
 import { seguirEtapa } from '@/lib/admissao-concluir'
 import { buscarCargo } from '@/lib/estrutura'
@@ -79,8 +79,10 @@ export async function registrarAceite(admin: Admin, opcoes: {
 
   // PDF: o aceite vale mesmo se o arquivo falhar (o texto e o registro ficam no banco)
   try {
-    const { data: empresa } = await admin.from('companies').select('nome_fantasia, razao_social').eq('id', companyId).maybeSingle()
+    const { data: empresa } = await admin.from('companies').select('nome_fantasia, razao_social, logo_url, cor_primaria').eq('id', companyId).maybeSingle()
     const pdf = gerarCartaPdf({
+      logo: await baixarLogoCarta(empresa?.logo_url),
+      cor: empresa?.cor_primaria,
       empresa: empresa?.nome_fantasia || empresa?.razao_social || '',
       candidato: nome,
       conteudo: carta.conteudo as string,

@@ -236,6 +236,7 @@ export function EscalaClient({ rules, exceptions, employees, feriados, company, 
   /** O que está na tela agora, pronto para os arquivos */
   const dadosExportacao = (): QuadroExport => ({
     empresa: company?.nome_fantasia || company?.razao_social || 'Empresa',
+    logoUrl: company?.logo_url ?? null,
     rotulo: periodo.rotulo,
     corMarca: company?.cor_primaria || DEFAULT_BRAND_COLOR,
     geradoEm: new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date()),
@@ -297,8 +298,14 @@ export function EscalaClient({ rules, exceptions, employees, feriados, company, 
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!readOnly && <button type="button" onClick={() => setGerirFeriados(true)} className={botao} style={estiloBotao}><Icon name="calendar" size={16} /> Feriados</button>}
-            <button type="button" onClick={exportarPDF} disabled={exportando} className={`${botao} disabled:opacity-50`} style={estiloBotao}><Icon name="download" size={16} /> PDF</button>
-            <button type="button" onClick={exportarExcel} disabled={exportando} className={`${botao} disabled:opacity-50`} style={estiloBotao}><Icon name="download" size={16} /> Excel</button>
+            <ActionMenu
+              label="Baixar a escala"
+              trigger={{ text: 'Baixar', icon: 'download', className: `${botao} disabled:opacity-50`, style: estiloBotao, disabled: exportando }}
+              items={[
+                { icon: 'file', label: 'PDF', onClick: exportarPDF },
+                { icon: 'grid', label: 'Excel', onClick: exportarExcel },
+              ]}
+            />
             {!readOnly && <AddButton onClick={adicionar} label="Adicionar colaborador" />}
           </div>
         </div>

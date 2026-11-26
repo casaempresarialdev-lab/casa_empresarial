@@ -1,5 +1,5 @@
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
-import { DEFAULT_BRAND_COLOR } from '@/lib/theme'
+import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { CabecalhoPdf, coresPdf, corDaEmpresa } from '@/components/pdf/cabecalho-pdf'
 import type { Company } from '../../../empresa/queries'
 
 export type PayrollPdfRow = {
@@ -57,22 +57,8 @@ const V = (n: number) => (n > 0 ? R(n) : '—')
 const Q = (n: number) => (n > 0 ? String(n) : '—')
 const H = (m: number) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`
 
-const fmtCnpj = (cnpj: string | null | undefined) => {
-  const d = (cnpj ?? '').replace(/\D/g, '')
-  return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : cnpj || '—'
-}
-
 const s = StyleSheet.create({
   page: { fontFamily: 'Helvetica', fontSize: 8, color: C.text, paddingHorizontal: 28, paddingTop: 24, paddingBottom: 40 },
-
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 2, paddingBottom: 10, marginBottom: 14 },
-  headerEmpresa: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: { width: 38, height: 38, objectFit: 'contain' },
-  empresa: { fontSize: 12, fontFamily: 'Helvetica-Bold' },
-  detalhe: { fontSize: 8, color: C.sub, marginTop: 2 },
-  headerDireita: { alignItems: 'flex-end' },
-  titulo: { fontSize: 15, fontFamily: 'Helvetica-Bold' },
-  competencia: { fontSize: 9, color: C.sub, marginTop: 2 },
 
   tiles: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   tile: { flex: 1, backgroundColor: C.tile, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10 },
@@ -81,8 +67,9 @@ const s = StyleSheet.create({
 
   secao: { fontSize: 10, fontFamily: 'Helvetica-Bold', marginBottom: 6 },
 
-  linhaTitulos: { flexDirection: 'row', backgroundColor: C.dark, paddingVertical: 6, paddingHorizontal: 4, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  th: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#FFFFFF', textAlign: 'right', paddingHorizontal: 2 },
+  // Fundo e cor do texto vêm da cor da empresa (ver "titulos" no componente)
+  linhaTitulos: { flexDirection: 'row', paddingVertical: 6, paddingHorizontal: 4, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
+  th: { fontSize: 7, fontFamily: 'Helvetica-Bold', textAlign: 'right', paddingHorizontal: 2 },
   linha: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, paddingHorizontal: 4, borderBottomWidth: 0.5, borderBottomColor: C.border },
   td: { fontSize: 7.5, color: C.sub, textAlign: 'right', paddingHorizontal: 2 },
   sub: { fontSize: 6.5, color: C.muted, textAlign: 'right', marginTop: 1 },
@@ -101,22 +88,15 @@ const s = StyleSheet.create({
 })
 
 function Cabecalho({ company, mesAnoLabel, fechada, cor }: { company: Company | null; mesAnoLabel: string; fechada: boolean; cor: string }) {
-  const nome = company?.nome_fantasia || company?.razao_social || 'Empresa'
   return (
-    <View style={[s.header, { borderBottomColor: cor }]} fixed>
-      <View style={s.headerEmpresa}>
-        {/* eslint-disable-next-line jsx-a11y/alt-text */}
-        {company?.logo_url ? <Image src={company.logo_url} style={s.logo} /> : null}
-        <View>
-          <Text style={s.empresa}>{nome}</Text>
-          <Text style={s.detalhe}>CNPJ {fmtCnpj(company?.cnpj)}</Text>
-        </View>
-      </View>
-      <View style={s.headerDireita}>
-        <Text style={s.titulo}>Folha de Pagamento</Text>
-        <Text style={s.competencia}>{mesAnoLabel} · {fechada ? 'Fechada' : 'Em conferência'}</Text>
-      </View>
-    </View>
+    <CabecalhoPdf
+      logoUrl={company?.logo_url}
+      nomeEmpresa={company?.nome_fantasia || company?.razao_social || 'Empresa'}
+      cor={cor}
+      titulo="Folha de Pagamento"
+      subtitulo={`${mesAnoLabel} · ${fechada ? 'Fechada' : 'Em conferência'}`}
+      fixed
+    />
   )
 }
 
@@ -153,7 +133,9 @@ const F = { nome: '19%', val: '8.1%', forte: '9%' }
 
 // Duas páginas com a mesma estrutura: o que aconteceu no mês e o que foi calculado
 export function RelatorioPdf({ company, rows, mesAnoLabel, geradoEm, fechada }: Props) {
-  const cor = company?.cor_primaria || DEFAULT_BRAND_COLOR
+  const cor = corDaEmpresa(company?.cor_primaria)
+  // Linha de títulos das tabelas na cor da empresa (o texto herda a cor)
+  const titulos = { backgroundColor: cor, color: coresPdf(cor).textoMarca }
   const t = (f: (r: PayrollPdfRow) => number) => rows.reduce((soma, r) => soma + f(r), 0)
   const observacoes = rows.filter((r) => r.observacao)
 
@@ -178,7 +160,7 @@ export function RelatorioPdf({ company, rows, mesAnoLabel, geradoEm, fechada }: 
         </View>
 
         <Text style={s.secao}>Eventos do mês</Text>
-        <View style={s.linhaTitulos} fixed>
+        <View style={[s.linhaTitulos, titulos]} fixed>
           <Text style={[s.th, { width: E.nome, textAlign: 'left' }]}>Funcionário</Text>
           <Text style={[s.th, { width: E.sal }]}>Salário</Text>
           <Text style={[s.th, { width: E.dias }]}>Dias</Text>
@@ -230,7 +212,7 @@ export function RelatorioPdf({ company, rows, mesAnoLabel, geradoEm, fechada }: 
         <Cabecalho company={company} mesAnoLabel={mesAnoLabel} fechada={fechada} cor={cor} />
 
         <Text style={s.secao}>Valores calculados</Text>
-        <View style={s.linhaTitulos} fixed>
+        <View style={[s.linhaTitulos, titulos]} fixed>
           <Text style={[s.th, { width: F.nome, textAlign: 'left' }]}>Funcionário</Text>
           {['Bruto', 'INSS', 'IRRF', 'Desc. VT', 'Desc. VR', 'Outros', 'Adiant.'].map((h) => <Text key={h} style={[s.th, { width: F.val }]}>{h}</Text>)}
           <Text style={[s.th, { width: F.forte }]}>Líquido</Text>

@@ -211,7 +211,7 @@ export function CartaProposta({ emp, carta, config, empresa, companyId, cargos }
             />
             {errors.conteudo && <p className="text-xs" style={{ color: 'var(--color-error)' }}>{errors.conteudo.message}</p>}
             <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              {textoEditado ? 'Texto editado: os campos acima não alteram mais a carta.' : `Vem do modelo em Configurações. O candidato tem ${config.carta_validade_dias} ${config.carta_validade_dias === 1 ? 'dia' : 'dias'} para responder.`}
+              {textoEditado ? 'Texto editado: os campos acima não alteram mais a carta.' : `Vem do modelo em Pessoas → Configurações. O candidato tem ${config.carta_validade_dias} ${config.carta_validade_dias === 1 ? 'dia' : 'dias'} para responder.`}
             </p>
           </div>
           <div className="flex justify-end gap-2">

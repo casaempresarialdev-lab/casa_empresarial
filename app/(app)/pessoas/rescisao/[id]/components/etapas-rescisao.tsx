@@ -205,7 +205,7 @@ export function ExameRescisao({ exames, clinicas, emailLigado, temEmail, naEtapa
     return (
       <p className="text-sm rounded-lg border border-dashed px-4 py-5 text-center" style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-muted)' }}>
         Nenhuma clínica cadastrada. Cadastre em{' '}
-        <Link href="/configuracoes" className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>Configurações → Admissão → Exame admissional</Link>
+        <Link href="/pessoas/seguranca-saude?aba=clinicas" className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>Pessoas → Segurança e Saúde → Clínicas parceiras</Link>
         {' '}(as clínicas valem também para o exame demissional).
       </p>
     )
@@ -224,7 +224,7 @@ export function ExameRescisao({ exames, clinicas, emailLigado, temEmail, naEtapa
           atual={atual}
           enviando={enviando}
           aviso={!emailLigado
-            ? 'O envio de e-mail está desligado em Configurações → Rescisão: combine o exame por outro meio.'
+            ? 'O envio de e-mail está desligado em Pessoas → Configurações → Rescisão: combine o exame por outro meio.'
             : temEmail ? 'A pessoa recebe a clínica, a data e as orientações por e-mail, com a guia em anexo.' : 'A pessoa não tem e-mail cadastrado: combine o exame por outro meio.'}
           onSalvar={encaminhar}
           onCancelar={() => setFormAberto(false)}

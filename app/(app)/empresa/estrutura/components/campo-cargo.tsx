@@ -17,7 +17,7 @@ export function CampoCargo({ cargos, value, onChange, label = 'Cargo', error }: 
       <div className="flex flex-col gap-1">
         <span className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>{label}</span>
         <p className="h-10 flex items-center text-sm" style={{ color: 'var(--color-text-muted)' }}>
-          Nenhum cargo.&nbsp;<Link href="/empresa?aba=estrutura" className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>Cadastrar em Estrutura</Link>
+          Nenhum cargo.&nbsp;<Link href="/pessoas/organograma" className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>Cadastrar no Organograma</Link>
         </p>
       </div>
     )

@@ -63,7 +63,7 @@ export function ConfigRescisao({ companyId, inicial, clinicas }: { companyId: st
         >
           <div className="flex flex-col gap-5">
             <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-              Usado na etapa &quot;Encaminhar para exame demissional&quot;. As clínicas e a guia de encaminhamento são as mesmas da aba Admissão.
+              Usado na etapa &quot;Encaminhar para exame demissional&quot;. As clínicas são as de Segurança e Saúde → Clínicas parceiras; a guia geral é a da aba Admissão.
             </p>
             <label className="flex items-start gap-2.5 text-sm cursor-pointer" style={{ color: 'var(--color-text-secondary)' }}>
               <input type="checkbox" className="mt-0.5 w-4 h-4 shrink-0" style={{ accentColor: 'var(--color-brand)' }} {...register('exame_notificar')} />

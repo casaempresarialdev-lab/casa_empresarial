@@ -5,6 +5,7 @@ import { getViewerContext } from '@/lib/auth/viewer'
 import { getAjustes, getAusencias, getTimeRecords, getActiveEmployees } from './queries'
 import { getFeriadosEmpresa, getScheduleRules, getScheduleExceptions } from '../escala-de-trabalho/queries'
 import { PontoClient } from './components/ponto-client'
+import { getCompany } from '../../empresa/queries'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
 export const dynamic = 'force-dynamic'
@@ -33,7 +34,7 @@ export default async function RegistroDePontoPage({
   const viewer = await getViewerContext(companyId)
   if (viewer?.isColaborador) redirect('/meu-ponto')
 
-  const [records, employees, rules, exceptions, ajustes, feriados, ausencias] = await Promise.all([
+  const [records, employees, rules, exceptions, ajustes, feriados, ausencias, company] = await Promise.all([
     getTimeRecords(companyId, ano, mes),
     getActiveEmployees(companyId),
     getScheduleRules(companyId),
@@ -41,6 +42,7 @@ export default async function RegistroDePontoPage({
     getAjustes(companyId),
     getFeriadosEmpresa(companyId),
     getAusencias(companyId),
+    getCompany(companyId),
   ])
 
   return (
@@ -52,6 +54,7 @@ export default async function RegistroDePontoPage({
         exceptions={exceptions}
         feriados={feriados}
         companyId={companyId}
+        company={company}
         mes={mes}
         ano={ano}
         ajustes={ajustes}

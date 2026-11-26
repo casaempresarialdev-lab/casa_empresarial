@@ -12,6 +12,7 @@ import { ThemeSync } from '@/components/layout/theme-sync'
 import { themeCssVars } from '@/lib/theme'
 import { getCompanyBranding } from '@/lib/company-branding'
 import { getPermissoes } from '@/lib/auth/acesso'
+import { getAtalhos } from '@/lib/atalhos'
 
 // Favicon: ícone da empresa ativa, quando configurado (sobrescreve o icons do layout raiz)
 export async function generateMetadata(): Promise<Metadata> {
@@ -69,6 +70,10 @@ export default async function AppLayout({
     getCompanyBranding(activeCompany?.id),
     activeCompany ? getPermissoes(activeCompany.id) : null,
   ])
+  // Atalhos do menu: mesmas regras dos lançadores da Visão geral
+  const atalhos = activeCompany
+    ? await getAtalhos({ companyId: activeCompany.id, profileId: user.id, colaborador: activeRole === 'colaborador', permissoes: acesso?.permissoes ?? null })
+    : []
 
   // Tema: cores derivadas da empresa ativa (server-side → sem flash).
   // --brand-icon: ícone da empresa no pré-loader (sem ele, o CSS usa o símbolo padrão).
@@ -95,6 +100,7 @@ export default async function AppLayout({
           companies={companies}
           perfilNome={acesso?.perfilNome ?? null}
           permissoes={acesso?.permissoes ?? null}
+          atalhos={atalhos}
         />
         <AppShell>
           <main className="relative flex-1 p-6 pt-16 md:pt-6">

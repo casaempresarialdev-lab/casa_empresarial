@@ -6,10 +6,11 @@ import {
   ARQUIVOS, CONTRATO_OPTIONS, STATUS_CFG, fmtDate, fmtMoney, iniciais, isPjOuAutonomo, labelDe,
   maskCnpj, maskCpf, tipoLabel, GRAU_OPTIONS,
 } from './ficha-config'
+import { CabecalhoPdf, coresPdf } from '@/components/pdf/cabecalho-pdf'
 
+// Cores neutras; os destaques vêm da cor da empresa (coresPdf)
 const C = {
-  primary: '#2C3E50',
-  accent: '#C19A6B',
+  primary: '#1F2937',
   border: '#E5E7EB',
   muted: '#6B7280',
   text: '#1F2937',
@@ -18,15 +19,6 @@ const C = {
 
 const s = StyleSheet.create({
   page: { fontFamily: 'Helvetica', fontSize: 9, color: C.text, paddingHorizontal: 32, paddingTop: 28, paddingBottom: 44 },
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start',
-    borderBottomWidth: 2, borderBottomColor: C.accent, paddingBottom: 10, marginBottom: 16,
-  },
-  headerLogo: { width: 32, height: 32, marginBottom: 4, borderRadius: 4 },
-  companyName: { fontSize: 11, fontFamily: 'Helvetica-Bold', color: C.primary },
-  companyDetail: { fontSize: 8, color: C.muted, marginTop: 1 },
-  docTitle: { fontSize: 14, fontFamily: 'Helvetica-Bold', color: C.primary, textAlign: 'right' },
-  docSub: { fontSize: 8, color: C.muted, marginTop: 2, textAlign: 'right' },
 
   perfil: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   foto: { width: 56, height: 56, borderRadius: 28, objectFit: 'cover' },
@@ -43,7 +35,7 @@ const s = StyleSheet.create({
   secao: { marginBottom: 12 },
   secaoTitulo: {
     fontSize: 8, fontFamily: 'Helvetica-Bold', color: C.primary, textTransform: 'uppercase', letterSpacing: 0.8,
-    borderLeftWidth: 3, borderLeftColor: C.accent, paddingLeft: 6, marginBottom: 6,
+    borderLeftWidth: 3, paddingLeft: 6, marginBottom: 6,
   },
   grade: { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderColor: C.border, borderRadius: 4 },
   celula: { width: '33.33%', paddingVertical: 5, paddingHorizontal: 7, borderBottomWidth: 1, borderBottomColor: C.border },
@@ -61,10 +53,10 @@ const s = StyleSheet.create({
 
 type Item = { rotulo: string; valor: string | null | undefined; largo?: boolean }
 
-function Secao({ titulo, itens }: { titulo: string; itens: Item[] }) {
+function Secao({ titulo, itens, cor }: { titulo: string; itens: Item[]; cor: string }) {
   return (
     <View style={s.secao} wrap={false}>
-      <Text style={s.secaoTitulo}>{titulo}</Text>
+      <Text style={[s.secaoTitulo, { borderLeftColor: cor }]}>{titulo}</Text>
       <View style={s.grade}>
         {itens.map((it) => (
           <View key={it.rotulo} style={it.largo ? [s.celula, s.celulaLarga] : s.celula}>
@@ -91,6 +83,7 @@ export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Pro
   const pj = isPjOuAutonomo(e.tipo_contrato)
   const status = STATUS_CFG[e.status]
   const empresa = company?.nome_fantasia || company?.razao_social || ''
+  const cores = coresPdf(company?.cor_primaria)
   const vinculados = benefits.filter((b) => e.employee_benefits.some((eb) => eb.benefit_id === b.id))
 
   const identificacao: Item[] = [
@@ -162,42 +155,31 @@ export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Pro
   return (
     <Document title={`Ficha - ${e.nome}`} author={empresa}>
       <Page size="A4" style={s.page}>
-        <View style={s.header} fixed>
-          <View>
-            {/* eslint-disable-next-line jsx-a11y/alt-text */}
-            {company?.logo_url && <Image src={company.logo_url} style={s.headerLogo} />}
-            <Text style={s.companyName}>{empresa}</Text>
-            {company?.cnpj && <Text style={s.companyDetail}>CNPJ {maskCnpj(company.cnpj)}</Text>}
-          </View>
-          <View>
-            <Text style={s.docTitle}>Ficha do funcionário</Text>
-            <Text style={s.docSub}>Gerada em {geradoEm}</Text>
-          </View>
-        </View>
+        <CabecalhoPdf logoUrl={company?.logo_url} nomeEmpresa={empresa} cor={cores.marca} titulo="Ficha do funcionário" subtitulo={`Gerada em ${geradoEm}`} fixed />
 
         <View style={s.perfil}>
           {foto ? (
             // eslint-disable-next-line jsx-a11y/alt-text
             <Image src={foto} style={s.foto} />
           ) : (
-            <View style={s.fotoVazia}><Text style={s.fotoIniciais}>{iniciais(e.nome)}</Text></View>
+            <View style={[s.fotoVazia, { backgroundColor: cores.claro }]}><Text style={[s.fotoIniciais, { color: cores.marca }]}>{iniciais(e.nome)}</Text></View>
           )}
           <View>
             <Text style={s.nome}>{e.nome}</Text>
             {(e.cargo || e.servico) && <Text style={s.cargo}>{pj ? e.servico : e.cargo}</Text>}
             <View style={s.selos}>
               {status && <Text style={[s.selo, { backgroundColor: status.bg, color: status.color }]}>{status.label}</Text>}
-              {e.tipo_contrato && <Text style={[s.selo, { backgroundColor: '#EEF2F7', color: C.primary }]}>{tipoLabel(e.tipo_contrato)}</Text>}
+              {e.tipo_contrato && <Text style={[s.selo, { backgroundColor: cores.claro, color: cores.forte }]}>{tipoLabel(e.tipo_contrato)}</Text>}
             </View>
           </View>
         </View>
 
-        <Secao titulo="Identificação" itens={identificacao} />
-        <Secao titulo={pj ? 'Contrato e valores' : 'Cargo e remuneração'} itens={cargo} />
-        {!pj && <Secao titulo="Datas e contrato" itens={datas} />}
-        <Secao titulo="Documentação" itens={documentacao} />
-        <Secao titulo={pj ? 'Acessos' : 'Benefícios e acessos'} itens={beneficios} />
-        <Secao titulo="Arquivos" itens={arquivos} />
+        <Secao titulo="Identificação" itens={identificacao} cor={cores.marca} />
+        <Secao titulo={pj ? 'Contrato e valores' : 'Cargo e remuneração'} itens={cargo} cor={cores.marca} />
+        {!pj && <Secao titulo="Datas e contrato" itens={datas} cor={cores.marca} />}
+        <Secao titulo="Documentação" itens={documentacao} cor={cores.marca} />
+        <Secao titulo={pj ? 'Acessos' : 'Benefícios e acessos'} itens={beneficios} cor={cores.marca} />
+        <Secao titulo="Arquivos" itens={arquivos} cor={cores.marca} />
 
         <View style={s.footer} fixed>
           <Text style={s.footerText}>{empresa} · Ficha de {e.nome}</Text>

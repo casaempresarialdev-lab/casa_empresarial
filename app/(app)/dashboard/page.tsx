@@ -7,12 +7,13 @@ import { Icon } from '@/components/ui/icon'
 import { getAccountBalances } from '@/lib/finance/balances'
 import { CalendarioHome } from '../calendario/components/calendario-home'
 import { getEventos, getAgendas } from '../calendario/queries'
-import { getConfigFolha } from '../pessoas/folha-de-pagamento/queries'
+// import { getConfigFolha } from '../pessoas/folha-de-pagamento/queries' // Ferramentas desligadas
 import { Welcome } from '@/components/modules/dashboard/welcome'
-import { Ferramentas } from '@/components/modules/dashboard/ferramentas'
+// import { Ferramentas } from '@/components/modules/dashboard/ferramentas' // Ferramentas desligadas
 import { IntroProvider } from '@/components/modules/dashboard/intro'
 import { getPermissoes } from '@/lib/auth/acesso'
 import { pode } from '@/lib/acesso/catalogo'
+// import { cargoDoUsuario } from '@/lib/atalhos' // Ferramentas desligadas
 
 export const dynamic = 'force-dynamic'
 
@@ -75,25 +76,6 @@ async function carregarResumo(admin: ReturnType<typeof createAdminClient>, compa
     emAndamento: (osAbertasCount ?? 0) + (vendasAbertasCount ?? 0),
     publicacoes: publicacoesMesCount ?? 0,
   }
-}
-
-/**
- * Os lançadores são de quem ocupa um cargo da Estrutura: pela ficha da Equipe ou, sem ficha, pelo cargo do usuário
- * ('*': position_id vem das migrations 20261108000090/91)
- */
-async function cargoDoUsuario(admin: ReturnType<typeof createAdminClient>, companyId: string, profileId: string) {
-  const [{ data: fichas }, { data: membro }] = await Promise.all([
-    admin.from('employees').select('*').eq('company_id', companyId).eq('profile_id', profileId).not('status', 'in', '(inativo,demitido)'),
-    admin.from('company_members').select('*').eq('company_id', companyId).eq('profile_id', profileId).eq('status', 'active').maybeSingle(),
-  ])
-  const ids = [
-    ...((fichas ?? []) as { position_id?: string | null }[]).map((f) => f.position_id),
-    (membro as { position_id?: string | null } | null)?.position_id,
-  ].filter((id): id is string => !!id)
-  if (!ids.length) return { temCargo: false, batePonto: false }
-  // '*': bate_ponto vem da migration 20261110000105; sem ela, todo cargo registra ponto
-  const { data: cargos } = await admin.from('job_positions').select('*').in('id', ids)
-  return { temCargo: true, batePonto: ((cargos ?? []) as { bate_ponto?: boolean | null }[]).some((c) => c.bate_ponto !== false) }
 }
 
 /**
@@ -179,13 +161,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const verBaterPonto = colaborador || pode(permissoes, 'visao-geral.bater-ponto')
 
   // Calendário: meus eventos, convites e agendas que acompanho
-  const [configFolha, resumo, eventos, agendas, pesquisas, cargo] = await Promise.all([
-    verBaterPonto ? getConfigFolha(companyId) : null,
+  // Ferramentas desligadas (os atalhos estão no menu lateral, em "Sou colaborador"): as consultas delas ficam comentadas
+  const [/* configFolha, */ resumo, eventos, agendas /* , pesquisas, cargo */] = await Promise.all([
+    // verBaterPonto ? getConfigFolha(companyId) : null,
     verSuaCasa ? carregarResumo(admin, companyId) : null,
     verCalendario ? getEventos(user.id) : [],
     verCalendario ? getAgendas(user.id) : null,
-    pesquisasParaResponder(admin, companyId, user.id),
-    cargoDoUsuario(admin, companyId, user.id),
+    // pesquisasParaResponder(admin, companyId, user.id),
+    // cargoDoUsuario(admin, companyId, user.id),
   ])
   const { atencao, docsVencidos, saldoTotal, empAtivos, emAndamento, publicacoes } = resumo ?? {
     atencao: 0, docsVencidos: 0, saldoTotal: 0, empAtivos: 0, emAndamento: 0, publicacoes: 0,
@@ -195,7 +178,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <IntroProvider play={cookieStore.get('play_intro')?.value === '1'}>
       <Welcome firstName={firstName} />
 
+      {/* Ferramentas (Bater ponto, Meu ponto, Minhas férias, Meu holerite, Minha saúde e Responder pesquisa) — desligadas por enquanto
       {cargo.temCargo && <Ferramentas baterPonto={verBaterPonto} ponto={cargo.batePonto} holerite={!!configFolha?.holerite_ativo} pesquisas={pesquisas} />}
+      */}
 
       {verSuaCasa && <section>
         <h2

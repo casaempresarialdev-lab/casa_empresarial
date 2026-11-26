@@ -274,7 +274,7 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
             ? [adicionais.cargos && `${adicionais.cargos} ${adicionais.cargos === 1 ? 'cargo' : 'cargos'} com adicional`, adicionais.excecoes && `${adicionais.excecoes} ${adicionais.excecoes === 1 ? 'pessoa' : 'pessoas'} com exceção na ficha`].filter(Boolean).join(' · ')
             : 'Nenhum cargo com adicional ainda.'}
           {' · '}
-          <Link href="/empresa?aba=estrutura" className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>Definir na Estrutura</Link>
+          <Link href="/pessoas/organograma" className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>Definir no Organograma</Link>
         </p>
       </Bloco>
 

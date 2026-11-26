@@ -1,5 +1,6 @@
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { CORES_ESCALA, SEMANA_CURTA, diaDaSemana, feriadosDoPeriodo, fmtDia, rotuloGrupo, textoCelula, type CelulaExport, type QuadroExport } from '@/lib/export/escala-export'
+import { CabecalhoPdf, coresPdf } from '@/components/pdf/cabecalho-pdf'
 import type { Company } from '../../../empresa/queries'
 
 const C = {
@@ -11,31 +12,13 @@ const C = {
   tile: '#F3F4F6',
 }
 
-const fmtCnpj = (cnpj: string | null | undefined) => {
-  const d = (cnpj ?? '').replace(/\D/g, '')
-  return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : cnpj || '—'
-}
-
 const s = StyleSheet.create({
   page: { fontFamily: 'Helvetica', fontSize: 8, color: C.text, paddingHorizontal: 28, paddingTop: 24, paddingBottom: 40 },
 
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 2, paddingBottom: 10, marginBottom: 14 },
-  headerEmpresa: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: { width: 38, height: 38, objectFit: 'contain' },
-  empresa: { fontSize: 12, fontFamily: 'Helvetica-Bold' },
-  detalhe: { fontSize: 8, color: C.sub, marginTop: 2 },
-  headerDireita: { alignItems: 'flex-end' },
-  titulo: { fontSize: 15, fontFamily: 'Helvetica-Bold' },
-  periodo: { fontSize: 9, color: C.sub, marginTop: 2 },
 
-  tiles: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  tile: { flex: 1, backgroundColor: C.tile, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10 },
-  tileRotulo: { fontSize: 7, color: C.sub },
-  tileValor: { fontSize: 11, fontFamily: 'Helvetica-Bold', marginTop: 3 },
-
-  linhaTitulos: { flexDirection: 'row', alignItems: 'stretch', backgroundColor: C.dark, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  thTexto: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#FFFFFF', textAlign: 'center' },
-  thSub: { fontSize: 6, color: '#D1D5DB', textAlign: 'center', marginBottom: 1 },
+  linhaTitulos: { flexDirection: 'row', alignItems: 'stretch', borderTopLeftRadius: 3, borderTopRightRadius: 3 },
+  thTexto: { fontSize: 7, fontFamily: 'Helvetica-Bold', textAlign: 'center' },
+  thSub: { fontSize: 6, textAlign: 'center', marginBottom: 1, opacity: 0.8 },
   thDia: { flex: 1, paddingVertical: 4, justifyContent: 'center' },
 
   grupo: { backgroundColor: C.tile, paddingVertical: 4, paddingHorizontal: 6, borderBottomWidth: 0.5, borderBottomColor: C.border },
@@ -82,69 +65,46 @@ function Marca({ c, cor }: { c: CelulaExport; cor: string }) {
   )
 }
 
-// Quadro de folgas no padrão dos relatórios: cabeçalho da empresa, indicadores, grade e rodapé com as páginas
+// Quadro de folgas no padrão dos relatórios: cabeçalho da empresa, grade e rodapé com as páginas
 export function QuadroEscalaPdf({ company, q }: { company: Company | null; q: QuadroExport }) {
   const nomeEmpresa = company?.nome_fantasia || company?.razao_social || 'Empresa'
   const cor = q.corMarca
+  // Cabeçalho da grade na cor da empresa; feriados em variações dela (cabeçalho mais escuro, coluna bem clara)
+  const cores = coresPdf(cor)
+  const corTitulos = cores.textoMarca
+  const feriadoForte = cores.forte
+  const feriadoFundo = cores.claro
+  const corTitulosFeriado = cores.textoForte
   const larguraPessoa = 130
   const larguraFolgas = 34
   const fundoDia = (i: number) => {
     const d = q.colunas[i]
-    return d.feriado ? { backgroundColor: CORES_ESCALA.feriado } : d.domingo ? { backgroundColor: CORES_ESCALA.domingo } : {}
+    return d.feriado ? { backgroundColor: feriadoFundo } : d.domingo ? { backgroundColor: CORES_ESCALA.domingo } : {}
   }
   const feriados = feriadosDoPeriodo(q.colunas)
-  const totalFolgas = q.linhas.reduce((t, l) => t + l.folgas, 0)
-  const foraDaEscala = q.linhas.reduce((t, l) => t + l.celulas.filter((c) => c.foraDaEscala).length, 0)
 
   const legenda: [string, { backgroundColor: string; borderWidth?: number; borderColor?: string }, string, string][] = [
     ['F', { backgroundColor: cor }, '#FFFFFF', 'Folga'],
     ['F', { backgroundColor: CORES_ESCALA.foraFundo, borderWidth: 0.75, borderColor: CORES_ESCALA.foraTexto }, CORES_ESCALA.foraTexto, 'Folga fora da escala'],
     ['T', { backgroundColor: CORES_ESCALA.foraFundo, borderWidth: 0.75, borderColor: CORES_ESCALA.foraTexto }, CORES_ESCALA.foraTexto, 'Trabalho fora da escala'],
-    ['', { backgroundColor: CORES_ESCALA.feriado, borderWidth: 0.5, borderColor: C.border }, C.text, 'Feriado'],
+    ['', { backgroundColor: feriadoFundo, borderWidth: 0.5, borderColor: C.border }, C.text, 'Feriado'],
     ['', { backgroundColor: CORES_ESCALA.domingo, borderWidth: 0.5, borderColor: C.border }, C.text, 'Domingo'],
   ]
 
   return (
     <Document title={`Escala de Trabalho — ${q.rotulo}`} author={company?.razao_social ?? 'Casa Empresarial'} creator="Casa Empresarial">
       <Page size="A4" orientation="landscape" style={s.page}>
-        <View style={[s.header, { borderBottomColor: cor }]} fixed>
-          <View style={s.headerEmpresa}>
-            {/* eslint-disable-next-line jsx-a11y/alt-text */}
-            {company?.logo_url ? <Image src={company.logo_url} style={s.logo} /> : null}
-            <View>
-              <Text style={s.empresa}>{nomeEmpresa}</Text>
-              <Text style={s.detalhe}>CNPJ {fmtCnpj(company?.cnpj)}</Text>
-            </View>
-          </View>
-          <View style={s.headerDireita}>
-            <Text style={s.titulo}>Escala de Trabalho</Text>
-            <Text style={s.periodo}>{q.rotulo}</Text>
-          </View>
-        </View>
+        <CabecalhoPdf logoUrl={company?.logo_url} nomeEmpresa={nomeEmpresa} cor={cor} titulo="Escala de Trabalho" subtitulo={q.rotulo} fixed />
 
-        <View style={s.tiles}>
-          {[
-            ['Pessoas no quadro', String(q.linhas.length)],
-            ['Folgas no período', String(totalFolgas)],
-            ['Dias fora da escala', String(foraDaEscala)],
-            ['Feriados no período', String(feriados.length)],
-          ].map(([rotulo, valor]) => (
-            <View key={rotulo} style={s.tile}>
-              <Text style={s.tileRotulo}>{rotulo}</Text>
-              <Text style={s.tileValor}>{valor}</Text>
-            </View>
-          ))}
-        </View>
-
-        <View style={s.linhaTitulos} fixed>
-          <View style={[s.pessoa, { width: larguraPessoa }]}><Text style={[s.thTexto, { textAlign: 'left' }]}>Pessoa</Text></View>
+        <View style={[s.linhaTitulos, { backgroundColor: cor }]} fixed>
+          <View style={[s.pessoa, { width: larguraPessoa }]}><Text style={[s.thTexto, { textAlign: 'left', color: corTitulos }]}>Pessoa</Text></View>
           {q.colunas.map((d) => (
-            <View key={d.date} style={[s.thDia, d.feriado ? { backgroundColor: CORES_ESCALA.feriadoForte } : {}]}>
-              <Text style={s.thSub}>{SEMANA_CURTA[diaDaSemana(d.date)].slice(0, 1)}</Text>
-              <Text style={s.thTexto}>{d.date.slice(8)}</Text>
+            <View key={d.date} style={[s.thDia, d.feriado ? { backgroundColor: feriadoForte } : {}]}>
+              <Text style={[s.thSub, { color: d.feriado ? corTitulosFeriado : corTitulos }]}>{SEMANA_CURTA[diaDaSemana(d.date)].slice(0, 1)}</Text>
+              <Text style={[s.thTexto, { color: d.feriado ? corTitulosFeriado : corTitulos }]}>{d.date.slice(8)}</Text>
             </View>
           ))}
-          <View style={[s.folgas, { width: larguraFolgas }]}><Text style={s.thTexto}>Folgas</Text></View>
+          <View style={[s.folgas, { width: larguraFolgas }]}><Text style={[s.thTexto, { color: corTitulos }]}>Folgas</Text></View>
         </View>
 
         {q.linhas.length === 0 && <Text style={s.vazio}>Ninguém no quadro neste período.</Text>}

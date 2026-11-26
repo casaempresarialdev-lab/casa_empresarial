@@ -7,6 +7,7 @@ import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
+import { Tabs } from '@/components/ui/form-steps'
 import type { IconName } from '@/components/ui/icon'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import { toast } from '@/lib/toast'
@@ -58,9 +59,17 @@ function SeloValidade({ r, hoje }: { r: HealthSafetyRecord; hoje: string }) {
   return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap" style={{ backgroundColor: fundo, color: cor }}>{texto}</span>
 }
 
-// Segurança e saúde do trabalho: ASOs, treinamentos, EPIs, incidentes e vacinas, com o controle de validade
-export function SegurancaClient({ records, employees, companyId }: { records: HealthSafetyRecord[]; employees: EmployeeForSS[]; companyId: string }) {
+// Segurança e saúde do trabalho: guia Registros (ASOs, treinamentos, EPIs, incidentes e vacinas, com o controle de validade)
+// e guia Clínicas parceiras (as clínicas dos exames de admissão e rescisão)
+export function SegurancaClient({ records, employees, companyId, abaInicial = 0, clinicasParceiras }: {
+  records: HealthSafetyRecord[]
+  employees: EmployeeForSS[]
+  companyId: string
+  abaInicial?: number
+  clinicasParceiras: React.ReactNode
+}) {
   const router = useRouter()
+  const [aba, setAba] = useState(abaInicial)
   const hoje = hojeBrasil()
   const [modalOpen, setModalOpen] = useState(false)
   const [editando, setEditando] = useState<HealthSafetyRecord | null>(null)
@@ -108,6 +117,12 @@ export function SegurancaClient({ records, employees, companyId }: { records: He
         <Breadcrumb />
       </div>
 
+      {/* Guias fora da caixa de conteúdo */}
+      <Tabs labels={['Registros', 'Clínicas parceiras']} step={aba} onSelect={setAba} />
+
+      {aba === 1 && clinicasParceiras}
+
+      <div className={aba === 0 ? undefined : 'hidden'}>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <SummaryCard icon="shield" title="Registros" value={records.length} caption={plural(records.filter((r) => r.tipo === 'aso').length, 'ASO', 'ASOs')} />
         <SummaryCard icon="alarm" title="Vencidos" value={vencidos} caption="renovar o quanto antes" accent={vencidos ? 'red' : undefined} delay={60} />
@@ -153,6 +168,7 @@ export function SegurancaClient({ records, employees, companyId }: { records: He
             )
           })}
         </ul>
+      </div>
       </div>
 
       <ModalSeguranca open={modalOpen} onClose={() => setModalOpen(false)} companyId={companyId} record={editando} employees={employees} />

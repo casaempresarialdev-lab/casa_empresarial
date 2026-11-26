@@ -15,12 +15,20 @@ interface ActionMenuProps {
   items: ActionMenuItem[]
   /** Texto do botão para leitores de tela (ex.: "Ações de Fulano") */
   label?: string
+  /** Botão com texto no lugar do "⋯" (ex.: "Baixar" com as opções PDF e Excel) */
+  trigger?: {
+    text: string
+    icon: IconName
+    className?: string
+    style?: React.CSSProperties
+    disabled?: boolean
+  }
 }
 
 const MENU_WIDTH = 208
 
-// Agrupador de ações da linha: botão "⋯" que abre um menu flutuante com ícone + texto
-export function ActionMenu({ items, label = 'Ações' }: ActionMenuProps) {
+// Agrupador de ações: botão "⋯" (ou um botão com texto) que abre um menu flutuante com ícone + texto
+export function ActionMenu({ items, label = 'Ações', trigger }: ActionMenuProps) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number }>({ left: 0 })
   const btnRef = useRef<HTMLButtonElement>(null)
@@ -61,6 +69,25 @@ export function ActionMenu({ items, label = 'Ações' }: ActionMenuProps) {
 
   return (
     <>
+      {trigger ? (
+        <button
+          ref={btnRef}
+          type="button"
+          onClick={toggle}
+          disabled={trigger.disabled}
+          className={trigger.className}
+          style={{ ...trigger.style, ...(open ? { backgroundColor: 'var(--color-bg-surface)' } : {}) }}
+          aria-label={label}
+          aria-haspopup="menu"
+          aria-expanded={open}
+        >
+          <Icon name={trigger.icon} size={16} />
+          {trigger.text}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 150ms' }}>
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+      ) : (
       <button
         ref={btnRef}
         type="button"
@@ -77,6 +104,7 @@ export function ActionMenu({ items, label = 'Ações' }: ActionMenuProps) {
           <circle cx="19" cy="12" r="1.8" />
         </svg>
       </button>
+      )}
 
       {open && (
         <div

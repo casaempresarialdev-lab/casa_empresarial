@@ -1,8 +1,8 @@
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import type { Company } from '@/app/(app)/empresa/queries'
 import { fmtDataBr } from '@/lib/folha/config'
 import type { DocumentoHolerite } from '@/lib/folha/holerite'
-import { DEFAULT_BRAND_COLOR } from '@/lib/theme'
+import { CabecalhoPdf, coresPdf, corDaEmpresa, fmtCnpjPdf } from '@/components/pdf/cabecalho-pdf'
 
 export type DadosHolerite = {
   company: Company | null
@@ -16,10 +16,6 @@ export type DadosHolerite = {
 
 const C = { dark: '#1F2937', sub: '#4B5563', muted: '#9CA3AF', border: '#E5E7EB', tile: '#F3F4F6' }
 const R = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const fmtCnpj = (v: string | null | undefined) => {
-  const d = (v ?? '').replace(/\D/g, '')
-  return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : v || '—'
-}
 const fmtCpf = (v: string | null | undefined) => {
   const d = (v ?? '').replace(/\D/g, '')
   return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : v || '—'
@@ -27,19 +23,12 @@ const fmtCpf = (v: string | null | undefined) => {
 
 const s = StyleSheet.create({
   page: { fontFamily: 'Helvetica', fontSize: 9, color: C.dark, paddingHorizontal: 36, paddingTop: 32, paddingBottom: 48 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 2, paddingBottom: 10, marginBottom: 14 },
-  esquerda: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: { width: 38, height: 38, objectFit: 'contain' },
-  empresa: { fontSize: 12, fontFamily: 'Helvetica-Bold' },
-  detalhe: { fontSize: 8, color: C.sub, marginTop: 2 },
-  direita: { alignItems: 'flex-end' },
-  titulo: { fontSize: 14, fontFamily: 'Helvetica-Bold' },
-  competencia: { fontSize: 9, color: C.sub, marginTop: 2 },
   pessoa: { flexDirection: 'row', backgroundColor: C.tile, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10, marginBottom: 14, gap: 16 },
   rotulo: { fontSize: 7, color: C.sub },
   valor: { fontSize: 9, fontFamily: 'Helvetica-Bold', marginTop: 2 },
-  titulos: { flexDirection: 'row', backgroundColor: C.dark, paddingVertical: 6, paddingHorizontal: 6, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  th: { fontSize: 7.5, fontFamily: 'Helvetica-Bold', color: '#FFFFFF' },
+  // Fundo e cor do texto vêm da cor da empresa
+  titulos: { flexDirection: 'row', paddingVertical: 6, paddingHorizontal: 6, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
+  th: { fontSize: 7.5, fontFamily: 'Helvetica-Bold' },
   linha: { flexDirection: 'row', paddingVertical: 5, paddingHorizontal: 6, borderBottomWidth: 0.5, borderBottomColor: C.border },
   td: { fontSize: 8.5, color: C.sub },
   total: { flexDirection: 'row', paddingVertical: 6, paddingHorizontal: 6, backgroundColor: C.tile },
@@ -58,27 +47,23 @@ const W = { desc: '46%', ref: '14%', val: '20%' }
 
 export function HoleritePdf({ d }: { d: DadosHolerite }) {
   const h = d.documento
-  const cor = d.company?.cor_primaria || DEFAULT_BRAND_COLOR
+  const cor = corDaEmpresa(d.company?.cor_primaria)
+  const cores = coresPdf(cor)
   const nomeEmpresa = d.company?.nome_fantasia || d.company?.razao_social || 'Empresa'
   const direita = { textAlign: 'right' as const }
 
   return (
     <Document title={`${h.titulo} — ${d.competencia}`} author={d.company?.razao_social ?? 'Casa Empresarial'} creator="Casa Empresarial">
       <Page size="A4" style={s.page}>
-        <View style={[s.header, { borderBottomColor: cor }]}>
-          <View style={s.esquerda}>
-            {/* eslint-disable-next-line jsx-a11y/alt-text */}
-            {d.company?.logo_url ? <Image src={d.company.logo_url} style={s.logo} /> : null}
-            <View>
-              <Text style={s.empresa}>{nomeEmpresa}</Text>
-              <Text style={s.detalhe}>CNPJ {fmtCnpj(d.company?.cnpj)}</Text>
-            </View>
-          </View>
-          <View style={s.direita}>
-            <Text style={s.titulo}>{h.titulo}</Text>
-            <Text style={s.competencia}>{d.competencia}</Text>
-          </View>
-        </View>
+        {/* Recibo de pagamento: a identificação do empregador (razão social e CNPJ) continua, em linha discreta */}
+        <CabecalhoPdf
+          logoUrl={d.company?.logo_url}
+          nomeEmpresa={nomeEmpresa}
+          cor={cor}
+          titulo={h.titulo}
+          subtitulo={d.competencia}
+          identificacao={`${d.company?.razao_social || nomeEmpresa} · CNPJ ${fmtCnpjPdf(d.company?.cnpj)}`}
+        />
 
         <View style={s.pessoa}>
           <View style={{ flex: 2 }}><Text style={s.rotulo}>Colaborador</Text><Text style={s.valor}>{d.employee.nome}</Text></View>
@@ -87,7 +72,7 @@ export function HoleritePdf({ d }: { d: DadosHolerite }) {
           {d.pagamentoEm ? <View style={{ flex: 1 }}><Text style={s.rotulo}>Pagamento</Text><Text style={s.valor}>{fmtDataBr(d.pagamentoEm)}</Text></View> : null}
         </View>
 
-        <View style={s.titulos}>
+        <View style={[s.titulos, { backgroundColor: cores.marca, color: cores.textoMarca }]}>
           <Text style={[s.th, { width: W.desc }]}>Descrição</Text>
           <Text style={[s.th, { width: W.ref, ...direita }]}>Referência</Text>
           <Text style={[s.th, { width: W.val, ...direita }]}>Proventos</Text>
@@ -109,8 +94,8 @@ export function HoleritePdf({ d }: { d: DadosHolerite }) {
         </View>
 
         <View style={[s.liquido, { backgroundColor: cor }]} wrap={false}>
-          <Text style={s.liquidoTexto}>Líquido a receber</Text>
-          <Text style={s.liquidoValor}>R$ {R(h.liquido)}</Text>
+          <Text style={[s.liquidoTexto, { color: cores.textoMarca }]}>Líquido a receber</Text>
+          <Text style={[s.liquidoValor, { color: cores.textoMarca }]}>R$ {R(h.liquido)}</Text>
         </View>
 
         <View style={s.bases} wrap={false}>

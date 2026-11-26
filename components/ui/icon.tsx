@@ -1,6 +1,6 @@
 // Ícones em linha (estilo Lucide), herdam a cor do texto
 
-export type IconName = 'grid' | 'file' | 'dollar' | 'users' | 'briefcase' | 'megaphone' | 'user' | 'wallet' | 'card' | 'folder' | 'camera' | 'settings' | 'star' | 'logout' | 'plus' | 'pencil' | 'trash' | 'eye' | 'eye-off' | 'external' | 'info' | 'download' | 'lock' | 'shield' | 'mail' | 'bell' | 'maximize' | 'minimize' | 'calendar' | 'alarm' | 'chevron-left' | 'chevron-right' | 'check' | 'share' | 'stethoscope' | 'sparkle' | 'flag' | 'chart'
+export type IconName = 'grid' | 'file' | 'dollar' | 'users' | 'briefcase' | 'megaphone' | 'user' | 'wallet' | 'card' | 'folder' | 'camera' | 'settings' | 'star' | 'logout' | 'plus' | 'pencil' | 'trash' | 'eye' | 'eye-off' | 'external' | 'info' | 'download' | 'lock' | 'shield' | 'mail' | 'bell' | 'maximize' | 'minimize' | 'calendar' | 'alarm' | 'chevron-left' | 'chevron-right' | 'check' | 'share' | 'stethoscope' | 'sparkle' | 'palette' | 'flag' | 'chart'
 
 const ICON_PATHS: Record<IconName, React.ReactNode> = {
   grid: (
@@ -81,6 +81,15 @@ const ICON_PATHS: Record<IconName, React.ReactNode> = {
   ),
   star: (
     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+  ),
+  // Paleta de pintor (Personalização)
+  palette: (
+    <>
+      <path d="M12 22a10 10 0 1 1 10-10c0 2.2-1.8 4-4 4h-1.8a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 13.6 22z" />
+      <circle cx="7.5" cy="10.5" r="1" fill="currentColor" />
+      <circle cx="10.5" cy="6.5" r="1" fill="currentColor" />
+      <circle cx="15.5" cy="7.5" r="1" fill="currentColor" />
+    </>
   ),
   sparkle: (
     <>

@@ -99,7 +99,7 @@ export function TelaPonto({ empresa, funcionario, bloqueio, horarios, temPin }: 
     try {
       const [{ pdf }, { ReciboPontoPdf }] = await Promise.all([import('@react-pdf/renderer'), import('./recibo-ponto-pdf')])
       const blob = await pdf(
-        <ReciboPontoPdf empresa={empresa.nome} funcionario={funcionario ?? ''} data={recibo.data} hora={recibo.hora} corMarca={empresa.cor} id={recibo.id} />,
+        <ReciboPontoPdf empresa={empresa.nome} logoUrl={empresa.logoUrl} funcionario={funcionario ?? ''} data={recibo.data} hora={recibo.hora} corMarca={empresa.cor} id={recibo.id} />,
       ).toBlob()
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')

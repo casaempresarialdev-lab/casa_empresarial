@@ -190,7 +190,7 @@ export function ResultadoExame({ exame, config, temEmail, temVaga, companyId, em
             <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
               {config.exame_reprovacao_notificar && temEmail
                 ? <strong>O candidato recebe o e-mail de reprovação no exame das Configurações.</strong>
-                : 'O candidato não é avisado por e-mail (veja Configurações → Admissão → Reprovação no exame).'}
+                : 'O candidato não é avisado por e-mail (veja Pessoas → Configurações → Admissão → Reprovação no exame).'}
             </p>
           )}
         </div>

@@ -18,7 +18,7 @@ type Admin = ReturnType<typeof createAdminClient>
 
 /** Configurações de admissão da empresa */
 export async function salvarConfigAdmissaoAction(companyId: string, data: unknown) {
-  const negado = await semAcesso('sistema.configuracoes', companyId)
+  const negado = await semAcesso('pessoas.configuracoes', companyId)
   if (negado) return negado
 
   const auth = await requireGestor(companyId)
@@ -45,7 +45,7 @@ export async function salvarConfigAdmissaoAction(companyId: string, data: unknow
   })
   if (error) return { error: error.message }
 
-  revalidatePath('/configuracoes')
+  revalidatePath('/pessoas/configuracoes')
   revalidatePath('/pessoas/admissao')
   return { success: true as const }
 }
@@ -104,13 +104,13 @@ async function salvarEtapas(companyId: string, data: unknown, p: {
   })
   if (error) return { error: error.message }
 
-  revalidatePath('/configuracoes')
+  revalidatePath('/pessoas/configuracoes')
   revalidatePath(p.rota, 'layout')
   return { success: true as const }
 }
 
 export async function salvarEtapasAdmissaoAction(companyId: string, data: unknown) {
-  const negado = await semAcesso('sistema.configuracoes', companyId)
+  const negado = await semAcesso('pessoas.configuracoes', companyId)
   if (negado) return negado
 
   return salvarEtapas(companyId, data, {
@@ -126,7 +126,7 @@ export async function salvarEtapasAdmissaoAction(companyId: string, data: unknow
 }
 
 export async function salvarEtapasRescisaoAction(companyId: string, data: unknown) {
-  const negado = await semAcesso('sistema.configuracoes', companyId)
+  const negado = await semAcesso('pessoas.configuracoes', companyId)
   if (negado) return negado
 
   return salvarEtapas(companyId, data, {
@@ -143,7 +143,7 @@ export async function salvarEtapasRescisaoAction(companyId: string, data: unknow
 
 /** E-mail do exame demissional (as clínicas e a guia geral são as da admissão) */
 export async function salvarConfigRescisaoAction(companyId: string, data: unknown) {
-  const negado = await semAcesso('sistema.configuracoes', companyId)
+  const negado = await semAcesso('pessoas.configuracoes', companyId)
   if (negado) return negado
 
   const auth = await requireGestor(companyId)
@@ -161,7 +161,7 @@ export async function salvarConfigRescisaoAction(companyId: string, data: unknow
   })
   if (error) return { error: error.message }
 
-  revalidatePath('/configuracoes')
+  revalidatePath('/pessoas/configuracoes')
   return { success: true as const }
 }
 
@@ -184,7 +184,7 @@ async function apagarArquivo(admin: Admin, path: string | null | undefined) {
 
 /** Cria ou edita uma clínica. A guia é opcional: sem ela, vale a guia geral. */
 export async function salvarClinicaAction(companyId: string, clinicaId: string | null, formData: FormData) {
-  const negado = await semAcesso('sistema.configuracoes', companyId)
+  const negado = await semAcesso('pessoas.seguranca-saude', companyId)
   if (negado) return negado
 
   const auth = await requireGestor(companyId)
@@ -236,13 +236,14 @@ export async function salvarClinicaAction(companyId: string, clinicaId: string |
   // Guia trocada ou removida: o arquivo antigo sai do armazenamento
   if ('guia_path' in campos && atual?.guia_path) await apagarArquivo(admin, atual.guia_path)
 
-  revalidatePath('/configuracoes')
+  revalidatePath('/pessoas/seguranca-saude')
+  revalidatePath('/pessoas/configuracoes')
   return { success: true as const }
 }
 
 /** Some da lista; os encaminhamentos já feitos guardam uma cópia dos dados da clínica */
 export async function excluirClinicaAction(companyId: string, clinicaId: string) {
-  const negado = await semAcesso('sistema.configuracoes', companyId)
+  const negado = await semAcesso('pessoas.seguranca-saude', companyId)
   if (negado) return negado
 
   const auth = await requireGestor(companyId)
@@ -256,13 +257,14 @@ export async function excluirClinicaAction(companyId: string, clinicaId: string)
   if (error) return { error: error.message }
   await apagarArquivo(admin, data.guia_path as string | null)
 
-  revalidatePath('/configuracoes')
+  revalidatePath('/pessoas/seguranca-saude')
+  revalidatePath('/pessoas/configuracoes')
   return { success: true as const }
 }
 
 /** Guia geral da empresa: enviada (com o arquivo) ou removida (sem ele) */
 export async function salvarGuiaGeralAction(companyId: string, formData: FormData) {
-  const negado = await semAcesso('sistema.configuracoes', companyId)
+  const negado = await semAcesso('pessoas.configuracoes', companyId)
   if (negado) return negado
 
   const auth = await requireGestor(companyId)
@@ -289,13 +291,13 @@ export async function salvarGuiaGeralAction(companyId: string, formData: FormDat
   }
   await apagarArquivo(admin, atual?.exame_guia_path as string | null | undefined)
 
-  revalidatePath('/configuracoes')
+  revalidatePath('/pessoas/configuracoes')
   return { success: true as const }
 }
 
-/** Abre uma guia (da empresa ou de uma clínica dela) */
+/** Abre uma guia (a geral, nas Configurações, ou a de uma clínica parceira, em Segurança e Saúde) */
 export async function getGuiaUrlAction(companyId: string, path: string) {
-  const negado = await semAcesso('sistema.configuracoes', companyId)
+  const negado = await semAcesso(['pessoas.configuracoes', 'pessoas.seguranca-saude'], companyId)
   if (negado) return negado
 
   const auth = await requireGestor(companyId)
@@ -386,6 +388,6 @@ export async function updateIdentidadeVisualAction(companyId: string, formData: 
     }
   }
 
-  revalidatePath('/configuracoes')
+  revalidatePath('/personalizacao')
   return { success: true }
 }

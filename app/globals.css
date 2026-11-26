@@ -74,6 +74,90 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
+/* Selects na cor da empresa (--color-brand), em todas as telas.
+   Fora de camada de propósito: vale sobre as classes do Tailwind (ex.: px-3), sem mexer em display.
+   Seta desenhada com gradientes, que aceitam a variável de cor. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-brand) 50%),
+    linear-gradient(135deg, var(--color-brand) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* Foco: borda na cor da empresa (o style inline das telas define a borda, por isso o !important); erro continua vermelho */
+select:focus:not([aria-invalid='true']):not(.border-red-400) {
+  border-color: var(--color-brand) !important;
+  outline-color: var(--color-brand);
+}
+
+/* Navegadores com select personalizável (Chrome/Edge 135+): a lista de opções também ganha a cor da empresa.
+   Nos demais, fica a lista do sistema, com a seta e o foco acima. */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+
+  /* Centraliza texto e seta na altura sem mexer em display (classes como hidden continuam valendo) */
+  select:not([multiple]):not([size]) {
+    background-image: none;
+    padding-right: 0.75rem;
+    align-items: center;
+    align-content: center;
+  }
+
+  /* Seta de traço (como os ícones do sistema), pintada com a cor da empresa por máscara */
+  select:not([multiple]):not([size])::picker-icon {
+    content: '';
+    width: 14px;
+    height: 14px;
+    background-color: var(--color-brand);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: rotate 200ms ease;
+  }
+
+  select:not([multiple]):not([size]):open::picker-icon {
+    rotate: 180deg;
+  }
+
+  select:not([multiple]):not([size])::picker(select) {
+    margin-top: 4px;
+    padding: 4px;
+    border: 1px solid var(--color-card-border);
+    border-radius: 12px;
+    background-color: #fff;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.06);
+    max-height: 18rem;
+  }
+
+  select:not([multiple]):not([size]) option {
+    padding: 8px 12px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--color-text-primary);
+  }
+
+  select:not([multiple]):not([size]) option:hover,
+  select:not([multiple]):not([size]) option:focus-visible {
+    background-color: var(--color-brand-light);
+    outline: none;
+  }
+
+  select:not([multiple]):not([size]) option:checked {
+    color: var(--color-brand);
+    font-weight: 600;
+  }
+
+  select:not([multiple]):not([size]) option::checkmark {
+    color: var(--color-brand);
+  }
+}
+
 /* Entrada do conteúdo: desce levemente e aparece.
    Use animation-delay para cascata. fill-mode "backwards" libera o transform no fim,
    então hovers com translate continuam funcionando. */

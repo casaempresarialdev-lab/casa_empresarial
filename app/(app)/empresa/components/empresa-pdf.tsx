@@ -1,5 +1,6 @@
-import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer'
+import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer'
 import type { CompanyBankData } from '@/lib/validations/company'
+import { CabecalhoPdf, coresPdf } from '@/components/pdf/cabecalho-pdf'
 
 // Dados da tela Minha Empresa (valores atuais do formulário)
 export type EmpresaPdfData = {
@@ -31,7 +32,6 @@ interface Props {
 }
 
 const C = {
-  primary: '#2C3E50',
   border:  '#E5E7EB',
   muted:   '#6B7280',
   text:    '#1F2937',
@@ -48,20 +48,6 @@ const s = StyleSheet.create({
     paddingTop: 32,
     paddingBottom: 48,
   },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    borderBottomWidth: 2,
-    paddingBottom: 10,
-    marginBottom: 18,
-  },
-  headerLeft:    { flexDirection: 'column', gap: 2, maxWidth: '65%' },
-  headerRight:   { alignItems: 'flex-end', gap: 2 },
-  headerLogo:    { maxWidth: 120, maxHeight: 40, marginBottom: 6, objectFit: 'contain' },
-  companyName:   { fontSize: 12, fontFamily: 'Helvetica-Bold', color: C.primary },
-  companyDetail: { fontSize: 8, color: C.muted },
-  reportTitle:   { fontSize: 14, fontFamily: 'Helvetica-Bold' },
   section:       { marginBottom: 16 },
   sectionTitle:  { fontSize: 10, fontFamily: 'Helvetica-Bold', color: '#FFFFFF', paddingVertical: 5, paddingHorizontal: 8, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   grid:          { flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderTopWidth: 0, borderColor: C.border },
@@ -111,7 +97,7 @@ type Field = { label: string; value: string; full?: boolean }
 function Section({ title, fields, accent }: { title: string; fields: Field[]; accent: string }) {
   return (
     <View style={s.section} wrap={false}>
-      <Text style={[s.sectionTitle, { backgroundColor: accent }]}>{title}</Text>
+      <Text style={[s.sectionTitle, { backgroundColor: accent, color: coresPdf(accent).textoMarca }]}>{title}</Text>
       <View style={s.grid}>
         {fields.map((f, i) => (
           <View key={f.label} style={[s.field, { width: f.full ? '100%' : '50%', backgroundColor: i % 2 ? '#FFFFFF' : C.bgRow }]}>
@@ -128,17 +114,7 @@ export function EmpresaPdf({ data, logoUrl, accent, geradoEm }: Props) {
   return (
     <Document title={`Dados da empresa - ${data.razao_social}`}>
       <Page size="A4" style={s.page}>
-        <View style={[s.header, { borderBottomColor: accent }]} fixed>
-          <View style={s.headerLeft}>
-            {logoUrl && <Image src={logoUrl} style={s.headerLogo} />}
-            <Text style={s.companyName}>{data.razao_social || '—'}</Text>
-            <Text style={s.companyDetail}>CNPJ: {data.cnpj || '—'}</Text>
-          </View>
-          <View style={s.headerRight}>
-            <Text style={[s.reportTitle, { color: accent }]}>Dados da Empresa</Text>
-            <Text style={s.companyDetail}>Gerado em {geradoEm}</Text>
-          </View>
-        </View>
+        <CabecalhoPdf logoUrl={logoUrl} nomeEmpresa={data.nome_fantasia || data.razao_social} cor={accent} titulo="Dados da Empresa" subtitulo={`Gerado em ${geradoEm}`} fixed />
 
         <Section accent={accent} title="Dados da empresa" fields={[
           { label: 'Razão Social', value: data.razao_social, full: true },

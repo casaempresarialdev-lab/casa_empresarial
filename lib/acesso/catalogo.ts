@@ -70,6 +70,7 @@ export const MODULOS: ModuloAcesso[] = [
     itens: [
       { key: 'pessoas.dashboard', label: 'Dashboard', href: '/pessoas', exato: true, dashboard: true },
       { key: 'pessoas.funcionarios', label: 'Equipe', href: '/pessoas/funcionarios', rotas: ['/pessoas/prestadores'] },
+      { key: 'pessoas.organograma', label: 'Organograma', href: '/pessoas/organograma' },
       { key: 'pessoas.vagas', label: 'Vagas', href: '/pessoas/vagas' },
       { key: 'pessoas.admissao', label: 'Admissão', href: '/pessoas/admissao' },
       { key: 'pessoas.rescisao', label: 'Rescisão', href: '/pessoas/rescisao' },
@@ -81,6 +82,7 @@ export const MODULOS: ModuloAcesso[] = [
       { key: 'pessoas.encargos', label: 'Encargos', href: '/pessoas/encargos' },
       { key: 'pessoas.pesquisas', label: 'Pesquisas', href: '/pessoas/pesquisas' },
       { key: 'pessoas.seguranca-saude', label: 'Segurança e Saúde', href: '/pessoas/seguranca-saude' },
+      { key: 'pessoas.configuracoes', label: 'Configurações', href: '/pessoas/configuracoes' },
     ],
   },
   {
@@ -120,7 +122,8 @@ export const MODULOS: ModuloAcesso[] = [
       { key: 'sistema.empresa', label: 'Minha Empresa', href: '/empresa' },
       { key: 'sistema.acesso', label: 'Acessos', href: '/admin/usuarios' },
       { key: 'sistema.meu-plano', label: 'Meu Plano', href: '/meu-plano' },
-      { key: 'sistema.configuracoes', label: 'Configurações', href: '/configuracoes' },
+      // A chave continua 'sistema.configuracoes' (gravada nos perfis); a tela agora é a Personalização
+      { key: 'sistema.configuracoes', label: 'Personalização', href: '/personalizacao', rotas: ['/configuracoes'] },
     ],
   },
 ]

@@ -62,9 +62,11 @@ interface SidebarProps {
   /** Perfil de acesso na empresa ativa: nome e itens liberados (null = tudo) */
   perfilNome?: string | null
   permissoes?: Permissoes
+  /** Atalhos do colaborador (Bater ponto, Meu ponto…), com as regras dos lançadores da Visão geral */
+  atalhos?: { label: string; href: string; icon: IconName }[]
 }
 
-export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName, userEmail, userAvatar, companies, perfilNome = null, permissoes = null }: SidebarProps) {
+export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName, userEmail, userAvatar, companies, perfilNome = null, permissoes = null, atalhos = [] }: SidebarProps) {
   const expanded = useAppStore((s) => s.sidebarExpanded)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const setSidebarExpanded = useAppStore((s) => s.setSidebarExpanded)
@@ -74,9 +76,14 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
   const router = useRouter()
 
   const isColaborador = role === 'colaborador'
+  // Colaborador: o que já está nos Atalhos sai do grupo Pessoas, para não repetir
+  const hrefsAtalhos = new Set(atalhos.map((a) => a.href))
+  const colaboradorItens = COLABORADOR_NAV_ITEMS.map((item) =>
+    item.children ? { ...item, children: item.children.filter((c) => !hrefsAtalhos.has(c.href)) } : item,
+  )
   const navItems: NavItem[] = isColaborador
     ? [
-        ...COLABORADOR_NAV_ITEMS,
+        ...colaboradorItens,
         ...(myEmployeeId ? [{ label: 'Meus Dados', href: `/pessoas/funcionarios/${myEmployeeId}`, icon: 'user' } as NavLeaf] : []),
       ]
     : montarNav(permissoes)
@@ -116,16 +123,17 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
   }, [setSidebarExpanded, setMobileSidebarOpen])
 
   const results = query.trim()
-    ? navItems
-        .flatMap((item) =>
+    ? [
+        ...atalhos.map((a) => ({ label: a.label, href: a.href, group: 'Sou colaborador' as string | null })),
+        ...navItems.flatMap((item) =>
           item.children
             ? [
                 ...(item.dashboard ? [{ label: `Dashboard ${item.label}`, href: item.dashboard, group: item.label }] : []),
                 ...item.children.map((c) => ({ ...c, group: item.label })),
               ]
             : [{ label: item.label, href: item.href, group: null as string | null }],
-        )
-        .filter((r) => normalize(r.label).includes(normalize(query.trim())))
+        ),
+      ].filter((r) => normalize(r.label).includes(normalize(query.trim())))
     : null
 
   function closeMobile() {
@@ -145,6 +153,50 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
   }
 
   const hideWhenCollapsed = !expanded && 'md:hidden'
+
+  // Item simples do menu (Visão geral, Meus Dados, Atalhos): ícone + nome
+  function itemSimples({ label, href, icon }: { label: string; href: string; icon: IconName }, ativo: boolean) {
+    return (
+      <Link
+        key={href}
+        href={href}
+        onClick={closeMobile}
+        className={cn(
+          'flex items-center gap-3 px-3 h-11 rounded-xl mb-1 text-[15px] transition-colors',
+          !expanded && 'md:justify-center md:px-0',
+          ativo ? 'font-bold' : 'font-semibold hover:bg-gray-50',
+        )}
+        style={{
+          fontFamily: 'Manrope',
+          ...(ativo
+            ? { backgroundColor: 'var(--color-primary-dark)', color: '#FFFFFF' }
+            : { color: 'var(--color-sidebar-text)' }),
+        }}
+        title={!expanded ? label : undefined}
+      >
+        <Icon name={icon} />
+        <span className={cn('truncate', hideWhenCollapsed)}>{label}</span>
+      </Link>
+    )
+  }
+
+  // Título de seção do menu (SUA CASA, ATALHOS); retraído, vira só um traço
+  function tituloSecao(titulo: string, extra?: string, primeira = false) {
+    return (
+      <>
+        <div
+          className={cn('flex items-center justify-between px-1 mb-2 text-[11px] font-semibold tracking-wider', !primeira && 'mt-4', hideWhenCollapsed)}
+          style={{ color: 'var(--color-sidebar-text)' }}
+        >
+          <span>{titulo}</span>
+          {extra && <span>{extra}</span>}
+        </div>
+        {!primeira && (
+          <div className={cn('hidden mx-2 my-3 border-t', !expanded && 'md:block')} style={{ borderColor: 'var(--color-bg-surface)' }} />
+        )}
+      </>
+    )
+  }
 
   return (
     <>
@@ -284,40 +336,10 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
             )
           ) : (
             <>
-              <div
-                className={cn('flex items-center justify-between px-1 mb-2 text-[11px] font-semibold tracking-wider', hideWhenCollapsed)}
-                style={{ color: 'var(--color-sidebar-text)' }}
-              >
-                <span>SUA CASA</span>
-                <span>{areaCount} {areaCount === 1 ? 'ÁREA' : 'ÁREAS'}</span>
-              </div>
+              {tituloSecao('SUA CASA', `${areaCount} ${areaCount === 1 ? 'ÁREA' : 'ÁREAS'}`, true)}
 
               {navItems.map((item) => {
-                if (!item.children) {
-                  const active = pathname === item.href
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={closeMobile}
-                      className={cn(
-                        'flex items-center gap-3 px-3 h-11 rounded-xl mb-1 text-[15px] transition-colors',
-                        !expanded && 'md:justify-center md:px-0',
-                        active ? 'font-bold' : 'font-semibold hover:bg-gray-50',
-                      )}
-                      style={{
-                        fontFamily: 'Manrope',
-                        ...(active
-                          ? { backgroundColor: 'var(--color-primary-dark)', color: '#FFFFFF' }
-                          : { color: 'var(--color-sidebar-text)' }),
-                      }}
-                      title={!expanded ? item.label : undefined}
-                    >
-                      <Icon name={item.icon} />
-                      <span className={cn('truncate', hideWhenCollapsed)}>{item.label}</span>
-                    </Link>
-                  )
-                }
+                if (!item.children) return itemSimples(item, pathname === item.href)
 
                 const naDashboard = !!item.dashboard && pathname === item.dashboard
                 const isGroupActive = naDashboard || item.children.some((c) => pathname.startsWith(c.href))
@@ -437,6 +459,14 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
                   </div>
                 )
               })}
+
+              {/* Atalhos: lista abaixo das áreas; retraído, só os ícones */}
+              {atalhos.length > 0 && (
+                <div className="mb-2">
+                  {tituloSecao('SOU COLABORADOR')}
+                  {atalhos.map((a) => itemSimples(a, pathname === a.href || pathname.startsWith(a.href + '/')))}
+                </div>
+              )}
             </>
           )}
         </nav>

@@ -302,7 +302,7 @@ export function FolhaClient({ linhas, fechada, mesAno, company, companyId, readO
         </ul>
 
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          {responsavel === 'contabilidade' ? 'Estimativa para envio à contabilidade' : 'Cálculo do sistema'}, com INSS e IRRF pelas tabelas de 2026, DSR, adicional noturno e adicionais de risco do cargo, como definido em Configurações. Férias aprovadas são pagas no recibo de férias, 2 dias antes do início.
+          {responsavel === 'contabilidade' ? 'Estimativa para envio à contabilidade' : 'Cálculo do sistema'}, com INSS e IRRF pelas tabelas de 2026, DSR, adicional noturno e adicionais de risco do cargo, como definido em Pessoas → Configurações. Férias aprovadas são pagas no recibo de férias, 2 dias antes do início.
         </p>
       </div>
 

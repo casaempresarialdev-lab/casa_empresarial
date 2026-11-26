@@ -79,7 +79,7 @@ function FormExame({ clinicas, atual, enviando, emailLigado, temEmail, onSalvar,
       </div>
       <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
         {!emailLigado
-          ? 'O envio de e-mail está desligado nas Configurações: combine o exame com o candidato por outro meio.'
+          ? 'O envio de e-mail está desligado em Pessoas → Configurações: combine o exame com o candidato por outro meio.'
           : temEmail
             ? 'O candidato recebe a clínica, a data e as orientações por e-mail, com a guia de encaminhamento em anexo.'
             : 'O candidato não tem e-mail cadastrado: combine o exame por outro meio.'}
@@ -135,7 +135,7 @@ export function ExameAdmissao({ exames, clinicas, config, temEmail, naEtapa, com
     return (
       <p className="text-sm rounded-lg border border-dashed px-4 py-5 text-center" style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-muted)' }}>
         Nenhuma clínica cadastrada. Cadastre em{' '}
-        <Link href="/configuracoes" className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>Configurações → Admissão → Exame admissional</Link>
+        <Link href="/pessoas/seguranca-saude?aba=clinicas" className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>Pessoas → Segurança e Saúde → Clínicas parceiras</Link>
         {' '}para encaminhar o candidato.
       </p>
     )
