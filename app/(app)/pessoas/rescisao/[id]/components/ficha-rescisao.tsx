@@ -88,10 +88,6 @@ export function FichaRescisao({ rescisao: r, config, anotacoes, exames, clinicas
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={() => router.push('/pessoas/rescisao')} className="flex items-center gap-1.5 text-sm" style={{ color: 'var(--color-text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-        ← Rescisão
-      </button>
-
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Ficha de rescisão</h1>
         <Breadcrumb current={r.employee.nome} />

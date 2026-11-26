@@ -66,15 +66,6 @@ export function FuncionarioPage({ modo, employee: emp, companyId, company, compa
 
   return (
     <div className="space-y-4">
-      <button
-        type="button"
-        onClick={() => (editando ? voltarParaFicha() : router.push(isColaboradorSelf ? '/pessoas/registro-de-ponto' : '/pessoas/funcionarios'))}
-        className="flex items-center gap-1.5 text-sm"
-        style={{ color: 'var(--color-text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-      >
-        ← {editando ? emp.nome : isColaboradorSelf ? 'Voltar' : 'Funcionários'}
-      </button>
-
       {/* Foto + nome + selos; breadcrumb embaixo. As ações ficam dentro da caixa, na linha das abas */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex items-center gap-3 min-w-0 animate-enter">

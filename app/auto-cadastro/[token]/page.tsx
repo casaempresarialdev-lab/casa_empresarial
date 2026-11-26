@@ -3,6 +3,7 @@ import { PublicoAviso, PublicoShell } from '@/components/layout/publico-shell'
 import { fmtDataHora } from '@/lib/validations/admissao'
 import { AutoCadastroForm } from './components/auto-cadastro-form'
 import { submitOnboardingAction } from './actions'
+import { getDependentes, paraFormulario } from '@/lib/dependentes-salvar'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,12 +27,14 @@ export default async function AutoCadastroPage({ params }: { params: Promise<{ t
     )
   }
 
-  const [{ data: employee }, { data: company }] = await Promise.all([
+  const [{ data: employee }, { data: company }, dependentes] = await Promise.all([
     admin.from('employees')
-      .select('nome, cargo, cpf, rg, nascimento, telefone, email, grau_instrucao, dependentes, pis_pasep, serie_ctps, certificado_reservista, dados_bancarios, tipo_contrato, doc_cpf_path, doc_ctps_path, doc_comprovante_residencia_path, foto_path')
+      // '*': numero_ctps, uf_ctps e ctps_emissao vêm da migration 20261126000111
+      .select('*')
       .eq('id', tokenRow.employee_id)
       .maybeSingle(),
     admin.from('companies').select('nome_fantasia, razao_social, cor_primaria').eq('id', tokenRow.company_id).maybeSingle(),
+    getDependentes(admin, tokenRow.employee_id as string),
   ])
 
   const marca = {
@@ -77,13 +80,17 @@ export default async function AutoCadastroPage({ params }: { params: Promise<{ t
           grau_instrucao: employee?.grau_instrucao ?? '',
           dependentes: String(employee?.dependentes ?? 0),
           pis_pasep: employee?.pis_pasep ?? '',
+          numero_ctps: employee?.numero_ctps ?? '',
           serie_ctps: employee?.serie_ctps ?? '',
+          uf_ctps: employee?.uf_ctps ?? '',
+          ctps_emissao: employee?.ctps_emissao ?? '',
           certificado_reservista: employee?.certificado_reservista ?? '',
           dados_bancarios: employee?.dados_bancarios ?? '',
         }}
         tipoContrato={employee?.tipo_contrato ?? null}
         fotoObrigatoria
         fotoExistente={!!employee?.foto_path}
+        dependentesIniciais={paraFormulario(dependentes)}
         docsExistentes={[
           employee?.doc_cpf_path ? 'cpf' : null,
           employee?.doc_ctps_path ? 'ctps' : null,

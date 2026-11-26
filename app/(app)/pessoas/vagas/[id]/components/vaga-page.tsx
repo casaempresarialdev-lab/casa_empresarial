@@ -38,15 +38,6 @@ export function VagaPage({ vaga, candidaturas, companyId, companyBenefits, cargo
 
   return (
     <div className="space-y-4">
-      <button
-        type="button"
-        onClick={voltarParaLista}
-        className="flex items-center gap-1.5 text-sm"
-        style={{ color: 'var(--color-text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-      >
-        ← Vagas
-      </button>
-
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex items-center gap-3 min-w-0 animate-enter">
           <h1 className="text-3xl font-extrabold truncate" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>

@@ -18,6 +18,7 @@ import {
   preencherDadosAction, reprovarAdmissaoAction, salvarEntrevistaAction,
 } from '../../actions'
 import { AutoCadastroForm } from '@/app/auto-cadastro/[token]/components/auto-cadastro-form'
+import type { DependenteInicial } from '@/app/auto-cadastro/[token]/components/etapa-dependentes'
 import { generateOnboardingTokenAction } from '../../../funcionarios/actions'
 import { ETAPA_CARTA, ETAPA_EXAME, ETAPA_FINAL, ETAPA_INICIAL, ETAPA_RESULTADO_EXAME,
   ETAPA_AGUARDAR_CONTABILIDADE, ETAPA_CONTABILIDADE, ETAPA_CONTRATO,
@@ -117,11 +118,13 @@ interface Props {
   cargos: CargoOpcao[]
   empresa: string
   companyId: string
+  /** Dependentes já cadastrados (preenchimento pelo painel) */
+  dependentes: DependenteInicial[]
 }
 
 // Ficha de admissão. À esquerda, as etapas em sanfona: só aparecem a atual e as que já têm dados.
 // À direita, as anotações e os eventos do processo em uma linha do tempo.
-export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuarioId, token, carta, config, clinicas, exames, fichaCompleta, company, benefits, cargos, empresa, companyId }: Props) {
+export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuarioId, token, carta, config, clinicas, exames, fichaCompleta, company, benefits, cargos, empresa, companyId, dependentes }: Props) {
   const router = useRouter()
   const [gerando, setGerando] = useState(false)
   const [link, setLink] = useState<string | null>(null)
@@ -154,6 +157,9 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
   const cartaAceita = carta?.status === 'aceita'
 
   const idxCarta = indiceEtapa(etapas, ETAPA_CARTA)
+  // Chegou ao preenchimento dos dados: carta aceita, link já gerado, passou da carta ou a empresa não usa a carta.
+  // Antes disso, nem a seção nem o botão "Dados cadastrais" aparecem.
+  const naFaseDosDados = cartaAceita || !!token || idxAtual > idxCarta || !ativa(ETAPA_CARTA)
   // Dados preenchidos: pelo link (usado) ou no painel/link, registrado no histórico.
   // A etapa não serve de prova: o aceite da carta já leva o card adiante.
   const dadosOk = situacao === 'done' || historico.anotacoes.some((a) => a.texto.startsWith('Dados e documentos preenchidos'))
@@ -313,15 +319,6 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
 
   return (
     <div className="space-y-4">
-      <button
-        type="button"
-        onClick={voltarAoKanban}
-        className="flex items-center gap-1.5 text-sm"
-        style={{ color: 'var(--color-text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-      >
-        ← Admissão
-      </button>
-
       {/* Título e breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>
@@ -350,11 +347,16 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
               </div>
               <p className="text-sm mt-0.5 break-words" style={{ color: 'var(--color-text-muted)' }}>{dados.join(' · ')}</p>
             </div>
-            <Button type="button" variant="secondary" onClick={() => router.push(`/pessoas/funcionarios/${emp.id}`)}>Dados cadastrais</Button>
+            {naFaseDosDados && (
+              <Button type="button" variant="secondary" onClick={() => router.push(`/pessoas/funcionarios/${emp.id}`)}>Dados cadastrais</Button>
+            )}
             {/* Decisões que valem em qualquer etapa */}
             <div className="basis-full flex flex-wrap items-center gap-2 border-t pt-3" style={{ borderColor: 'var(--color-card-border)' }}>
               <Button type="button" variant="ghost" size="sm" onClick={() => setReprovando(true)} disabled={processando || reprovando} style={{ color: '#B91C1C' }}>Reprovar candidato</Button>
-              <Button type="button" variant="secondary" size="sm" onClick={alternarEspera} disabled={processando}>{emEspera ? 'Retomar' : 'Deixar candidato em espera'}</Button>
+              {/* "Deixar em espera" não existe mais; quem ficou em espera antes ainda pode ser retomado */}
+              {emEspera && (
+                <Button type="button" variant="secondary" size="sm" onClick={alternarEspera} disabled={processando}>Retomar</Button>
+              )}
             </div>
             {formReprovacao}
           </div>
@@ -363,7 +365,9 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
           {(naEntrevista || historico.entrevistas.length > 0) && (
             <Accordion titulo="Entrevista" resumo={resumoEntrevista} selo={naEntrevista && seloAtual} aberto={estaAberta('entrevista')} onAlternar={() => alternar('entrevista')}>
               <div className="flex flex-col gap-3">
-                {naEntrevista && !formEntrevista && (
+                {/* Com entrevista marcada (ainda por acontecer), ela é remarcada ou cancelada na própria linha: sem "Marcar entrevista".
+                    Depois da data, o botão volta, para marcar outra se precisar. */}
+                {naEntrevista && !formEntrevista && !historico.entrevistas.some((e) => e.status === 'agendada' && Date.parse(e.data_hora) > Date.now()) && (
                   <div className="flex justify-end">
                     <Button type="button" variant="secondary" size="sm" onClick={() => setFormEntrevista('nova')}>Marcar entrevista</Button>
                   </div>
@@ -407,7 +411,7 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
           )}
 
           {/* Preenchimento dos dados: depois do aceite */}
-          {(cartaAceita || !!token || idxAtual > idxCarta || !ativa(ETAPA_CARTA)) && (
+          {naFaseDosDados && (
             <Accordion titulo="Preenchimento dos dados" resumo={resumoDados} aberto={estaAberta('dados')} onAlternar={() => alternar('dados')}>
               {dadosOk ? (
                 <p className="text-sm" style={{ color: '#15803D' }}>
@@ -421,6 +425,7 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
                   </div>
                   <AutoCadastroForm
                     semCartao
+                    dependentesIniciais={dependentes}
                     enviar={(fd) => preencherDadosAction(companyId, emp.id, fd)}
                     onConcluido={() => { setPreenchendo(false); toast(naCarta ? `Dados salvos. O candidato seguiu para "${aposCarta}".` : 'Dados salvos.'); router.refresh() }}
                     employeeName={emp.nome}
@@ -440,7 +445,10 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
                       grau_instrucao: emp.grau_instrucao ?? '',
                       dependentes: String(emp.dependentes ?? 0),
                       pis_pasep: emp.pis_pasep ?? '',
+                      numero_ctps: emp.numero_ctps ?? '',
                       serie_ctps: emp.serie_ctps ?? '',
+                      uf_ctps: emp.uf_ctps ?? '',
+                      ctps_emissao: emp.ctps_emissao ?? '',
                       certificado_reservista: emp.certificado_reservista ?? '',
                       dados_bancarios: emp.dados_bancarios ?? '',
                     }}

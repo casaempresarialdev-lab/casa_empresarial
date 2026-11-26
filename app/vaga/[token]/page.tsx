@@ -56,12 +56,14 @@ export default async function VagaPublicaPage({ params }: { params: Promise<{ to
 
   return (
     <main className="max-w-2xl mx-auto px-4 py-10 flex flex-col gap-6" style={tema}>
-      <header className="flex items-center gap-3">
-        {company?.logo_url && (
+      {/* Só a marca da empresa; sem logo cadastrada, o nome */}
+      <header className="flex items-center">
+        {company?.logo_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={company.logo_url} alt={empresa} className="h-10 w-auto max-w-[140px] object-contain" />
+          <img src={company.logo_url} alt={empresa} className="h-12 w-auto max-w-[180px] object-contain" />
+        ) : (
+          <span className="text-base font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{empresa}</span>
         )}
-        <span className="text-sm font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{empresa}</span>
       </header>
 
       <section className="app-card p-6 flex flex-col gap-3">

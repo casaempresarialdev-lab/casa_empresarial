@@ -2,7 +2,9 @@
 
 import { randomUUID } from 'crypto'
 import { headers } from 'next/headers'
+import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
+import { confirmarCandidatura } from '@/lib/admissao-email'
 import { ANEXO_MAX_BYTES, ANEXO_TIPOS, candidaturaSchema, extensaoAnexo } from '@/lib/validations/vaga'
 
 const BUCKET = 'documentos'
@@ -21,14 +23,14 @@ async function ipDoCliente() {
 async function vagaAberta(admin: Admin, token: string) {
   const { data: vaga } = await admin
     .from('job_openings')
-    .select('id, company_id, status, data_limite')
+    .select('id, company_id, status, data_limite, titulo')
     .eq('token', token)
     .maybeSingle()
 
   if (!vaga || vaga.status !== 'aberta') return null
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
   if (vaga.data_limite && vaga.data_limite < hoje) return null
-  return vaga as { id: string; company_id: string }
+  return vaga as { id: string; company_id: string; titulo: string }
 }
 
 const ENCERRADA = 'Esta vaga não está mais recebendo candidaturas.'
@@ -120,5 +122,12 @@ export async function concluirCandidaturaAction(token: string, dados: unknown, p
     if (error.code === '23505') return { success: true as const }
     return { error: 'Não foi possível enviar a candidatura. Tente novamente.' }
   }
+
+  // Confirmação por e-mail depois da resposta: a candidatura não espera o envio, e uma falha não a desfaz
+  const candidato = { nome: parsed.data.nome.replace(/\s+/g, ' '), email: parsed.data.email }
+  after(async () => {
+    const r = await confirmarCandidatura({ companyId: vaga.company_id, vagaTitulo: vaga.titulo, ...candidato })
+    if (r.status !== 'enviado') console.error('[vaga] confirmação da candidatura não enviada:', r.status === 'falhou' ? r.error : r.status)
+  })
   return { success: true as const }
 }

@@ -7,6 +7,7 @@ import { getCompany } from '../../../empresa/queries'
 import { getEmployeeById } from '../../funcionarios/queries'
 import { getActiveCompanyBenefits } from '../../beneficios/queries'
 import { FichaAdmissao } from './components/ficha-admissao'
+import { getDependentes, paraFormulario } from '@/lib/dependentes-salvar'
 import { getCargosOpcoes } from '../../../empresa/estrutura/queries'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
@@ -33,7 +34,7 @@ export default async function FichaAdmissaoPage({ params }: { params: Promise<{ 
   // Já finalizada, reprovada ou de outra empresa: não há ficha para abrir
   if (!emp) redirect('/pessoas/admissao')
 
-  const [tokens, entrevistadores, config, company, historicos, cartas, clinicas, exames, fichaCompleta, benefits, cargos] = await Promise.all([
+  const [tokens, entrevistadores, config, company, historicos, cartas, clinicas, exames, fichaCompleta, benefits, cargos, dependentes] = await Promise.all([
     getOnboardingTokens(companyId, id),
     getEntrevistadores(companyId),
     getConfigAdmissao(companyId),
@@ -45,6 +46,7 @@ export default async function FichaAdmissaoPage({ params }: { params: Promise<{ 
     getEmployeeById(id, companyId),
     getActiveCompanyBenefits(companyId),
     getCargosOpcoes(companyId),
+    getDependentes(createAdminClient(), id),
   ])
 
   let fotoUrl: string | null = null
@@ -72,6 +74,7 @@ export default async function FichaAdmissaoPage({ params }: { params: Promise<{ 
         cargos={cargos}
         empresa={company?.nome_fantasia || company?.razao_social || ''}
         companyId={companyId}
+        dependentes={paraFormulario(dependentes)}
       />
     </div>
   )

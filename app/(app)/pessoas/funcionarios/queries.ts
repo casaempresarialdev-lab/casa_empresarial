@@ -35,6 +35,10 @@ export type Employee = {
   pis_pasep: string | null
   matricula: string | null
   serie_ctps: string | null
+  /** Número, UF e emissão da CTPS (migration 20261126000111) */
+  numero_ctps?: string | null
+  uf_ctps?: string | null
+  ctps_emissao?: string | null
   certificado_reservista: string | null
   dependentes: number
   dados_bancarios: string | null
@@ -44,8 +48,12 @@ export type Employee = {
   admission_stage: string | null
   profile_id: string | null
   foto_path: string | null
+  /** Antigos: substituídos por CIN e CNH, ficam na ficha de quem já enviou */
   doc_rg_cnh_frente_path: string | null
   doc_rg_verso_path: string | null
+  /** Identidade (CIN) e CNH (migration 20261126000111) */
+  doc_cin_path?: string | null
+  doc_cnh_path?: string | null
   doc_exame_admissional_path: string | null
   doc_cpf_path: string | null
   doc_comprovante_residencia_path: string | null

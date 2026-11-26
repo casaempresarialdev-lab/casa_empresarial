@@ -3,7 +3,7 @@ export function docsObrigatorios(tipoContrato: string | null | undefined) {
   const pj = tipoContrato === 'pj' || tipoContrato === 'autonomo'
   return [
     { key: 'cpf', label: 'CPF' },
-    ...(pj ? [] : [{ key: 'ctps', label: 'Carteira de Trabalho' }]),
+    ...(pj ? [] : [{ key: 'ctps', label: 'CTPS' }]),
     { key: 'comprovante_residencia', label: 'Comprovante de Residência' },
   ]
 }

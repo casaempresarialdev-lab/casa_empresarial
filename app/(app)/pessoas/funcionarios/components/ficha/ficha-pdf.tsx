@@ -3,7 +3,7 @@ import type { Employee } from '../../queries'
 import type { CompanyBenefit } from '../../../beneficios/queries'
 import type { Company } from '../../../../empresa/queries'
 import {
-  ARQUIVOS, CONTRATO_OPTIONS, STATUS_CFG, fmtDate, fmtMoney, iniciais, isPjOuAutonomo, labelDe,
+  ARQUIVOS, arquivoVisivel, CONTRATO_OPTIONS, STATUS_CFG, fmtDate, fmtMoney, iniciais, isPjOuAutonomo, labelDe,
   maskCnpj, maskCpf, tipoLabel, GRAU_OPTIONS,
 } from './ficha-config'
 import { CabecalhoPdf, coresPdf } from '@/components/pdf/cabecalho-pdf'
@@ -130,7 +130,10 @@ export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Pro
       ? [
           { rotulo: 'PIS / PASEP', valor: e.pis_pasep },
           { rotulo: 'Matrícula', valor: e.matricula },
+          { rotulo: 'Número da CTPS', valor: e.numero_ctps },
           { rotulo: 'Série da CTPS', valor: e.serie_ctps },
+          { rotulo: 'UF da CTPS', valor: e.uf_ctps },
+          { rotulo: 'Emissão da CTPS', valor: fmtDate(e.ctps_emissao ?? null) },
           { rotulo: 'Certificado de reservista', valor: e.certificado_reservista },
           { rotulo: 'Dependentes', valor: String(e.dependentes ?? 0) },
         ]
@@ -150,7 +153,7 @@ export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Pro
     { rotulo: 'Acesso ao sistema', valor: e.profile_id ? 'Sim' : 'Não' },
   ]
 
-  const arquivos: Item[] = ARQUIVOS.map((a) => ({ rotulo: a.label, valor: e[a.col] ? 'Anexado' : null }))
+  const arquivos: Item[] = ARQUIVOS.filter((a) => arquivoVisivel(a, !!e[a.col])).map((a) => ({ rotulo: a.label, valor: e[a.col] ? 'Anexado' : null }))
 
   return (
     <Document title={`Ficha - ${e.nome}`} author={empresa}>

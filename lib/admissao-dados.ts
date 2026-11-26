@@ -2,6 +2,7 @@ import type { createAdminClient } from '@/lib/supabase/server'
 import { ETAPA_CARTA } from '@/app/(app)/pessoas/admissao/etapas'
 import { seguirEtapa } from '@/lib/admissao-concluir'
 import { docsObrigatorios } from '@/app/auto-cadastro/docs-obrigatorios'
+import { conferirDependentes, lerDependentes, salvarDependentes } from '@/lib/dependentes-salvar'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -9,7 +10,7 @@ const BUCKET = 'documentos'
 const MAX_DOC_SIZE = 20 * 1024 * 1024
 
 const DOC_KEYS = [
-  'foto', 'rg_cnh_frente', 'rg_verso', 'cpf', 'comprovante_residencia', 'titulo_eleitor', 'ctps', 'pis', 'certidao',
+  'foto', 'cin', 'cnh', 'rg_cnh_frente', 'rg_verso', 'cpf', 'comprovante_residencia', 'titulo_eleitor', 'ctps', 'pis', 'certidao',
 ] as const
 
 const coluna = (key: string) => (key === 'foto' ? 'foto_path' : `doc_${key}_path`)
@@ -38,7 +39,10 @@ export async function salvarDadosAdmissao(admin: Admin, opcoes: {
       email: fd.get('email') as string,
       grau_instrucao: fd.get('grau_instrucao') as string,
       pis_pasep: fd.get('pis_pasep') as string,
+      numero_ctps: fd.get('numero_ctps') as string,
       serie_ctps: fd.get('serie_ctps') as string,
+      uf_ctps: (fd.get('uf_ctps') as string)?.trim().toUpperCase(),
+      ctps_emissao: fd.get('ctps_emissao') as string,
       certificado_reservista: fd.get('certificado_reservista') as string,
       dados_bancarios: fd.get('dados_bancarios') as string,
     }).filter(([, v]) => !!v),
@@ -59,6 +63,15 @@ export async function salvarDadosAdmissao(admin: Admin, opcoes: {
     .filter((d) => !enviado(d.key) && !(atual as Record<string, unknown>)[`doc_${d.key}_path`])
   if (faltando.length) return { error: `Envie: ${faltando.map((d) => d.label).join(', ')}.` }
 
+  // Dependentes (etapa própria do formulário): cada um com os documentos do parentesco e da idade
+  const dependentes = lerDependentes(fd)
+  if (dependentes) {
+    const erroDep = await conferirDependentes(admin, employeeId, dependentes, fd)
+    if (erroDep) return { error: erroDep }
+    // A quantidade de dependentes acompanha a lista
+    campos.dependentes = dependentes.length
+  }
+
   const arquivos: Record<string, string> = {}
   for (const key of DOC_KEYS) {
     const file = fd.get(`doc_${key}`) as File | null
@@ -76,6 +89,11 @@ export async function salvarDadosAdmissao(admin: Admin, opcoes: {
 
   const { error } = await admin.from('employees').update({ ...campos, ...arquivos }).eq('id', employeeId).eq('company_id', companyId)
   if (error) return { error: error.message }
+
+  if (dependentes) {
+    const r = await salvarDependentes(admin, { companyId, employeeId, lista: dependentes, fd })
+    if (r.error) return { error: `Dados salvos, mas os dependentes não: ${r.error}` }
+  }
 
   // Registro no histórico (a ficha usa para saber que os dados foram preenchidos)
   const quem = { id: autor?.id ?? null, nome: autor?.nome ?? (atual.nome as string) }

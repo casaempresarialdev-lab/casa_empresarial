@@ -34,7 +34,8 @@ export function ContabilidadeAdmissao({ employee, company, benefits, fotoUrl, et
   const [enviando, setEnviando] = useState(false)
 
   const documentos = ARQUIVOS.filter((a) => a.key !== 'contrato' && employee[a.col])
-  const faltando = ARQUIVOS.filter((a) => !['contrato', 'pis', 'titulo_eleitor', 'certidao', 'rg_verso'].includes(a.key) && !employee[a.col])
+  // CNH e os documentos antigos (RG) não são cobrados; a identidade é a CIN
+  const faltando = ARQUIVOS.filter((a) => !['contrato', 'pis', 'titulo_eleitor', 'certidao', 'cnh', 'rg_cnh_frente', 'rg_verso'].includes(a.key) && !employee[a.col])
 
   async function baixarFicha() {
     setGerando(true)

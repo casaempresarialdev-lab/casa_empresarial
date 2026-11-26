@@ -56,10 +56,13 @@ export const STATUS_CFG: Record<string, { label: string; bg: string; color: stri
 
 // Arquivos da ficha (a foto fica à parte)
 export const ARQUIVOS = [
-  { key: 'rg_cnh_frente', label: 'RG frente / CNH', col: 'doc_rg_cnh_frente_path' },
-  { key: 'rg_verso', label: 'RG verso', col: 'doc_rg_verso_path' },
+  { key: 'cin', label: 'Identidade (CIN)', col: 'doc_cin_path' },
+  { key: 'cnh', label: 'CNH', col: 'doc_cnh_path' },
+  // Antigos (antes de CIN e CNH): só aparecem para quem já enviou
+  { key: 'rg_cnh_frente', label: 'RG frente / CNH (antigo)', col: 'doc_rg_cnh_frente_path', legado: true },
+  { key: 'rg_verso', label: 'RG verso (antigo)', col: 'doc_rg_verso_path', legado: true },
   { key: 'cpf', label: 'CPF', col: 'doc_cpf_path' },
-  { key: 'ctps', label: 'Carteira de Trabalho', col: 'doc_ctps_path' },
+  { key: 'ctps', label: 'CTPS', col: 'doc_ctps_path' },
   { key: 'pis', label: 'PIS', col: 'doc_pis_path' },
   { key: 'titulo_eleitor', label: 'Título de Eleitor', col: 'doc_titulo_eleitor_path' },
   { key: 'certidao', label: 'Certidão Nasc./Casamento', col: 'doc_certidao_path' },
@@ -70,9 +73,12 @@ export const ARQUIVOS = [
   { key: 'contrato', label: 'Contrato de trabalho', col: 'doc_contrato_path' },
   { key: 'exame_demissional', label: 'Exame Demissional', col: 'doc_exame_demissional_path' },
   { key: 'trct', label: 'TRCT assinado', col: 'doc_trct_path' },
-] as const satisfies readonly { key: string; label: string; col: keyof Employee; somenteLeitura?: boolean }[]
+] as const satisfies readonly { key: string; label: string; col: keyof Employee; somenteLeitura?: boolean; legado?: boolean }[]
 
 export type ArquivoKey = (typeof ARQUIVOS)[number]['key']
+
+/** Documento antigo sem arquivo: fica escondido (ficha, PDF, contabilidade) */
+export const arquivoVisivel = (a: (typeof ARQUIVOS)[number], temArquivo: boolean) => !('legado' in a) || temArquivo
 
 // ── Seções (etapas no cadastro, abas na ficha) ───────────────────────────────
 
@@ -191,7 +197,10 @@ export type Valores = {
   data_demissao: string
   pis_pasep: string
   matricula: string
+  numero_ctps: string
   serie_ctps: string
+  uf_ctps: string
+  ctps_emissao: string
   certificado_reservista: string
   dependentes: string
   dados_bancarios: string
@@ -234,7 +243,10 @@ export function valoresIniciais(e: Employee | null): Valores {
     data_demissao: e?.data_demissao ?? '',
     pis_pasep: e?.pis_pasep ?? '',
     matricula: e?.matricula ?? '',
+    numero_ctps: e?.numero_ctps ?? '',
     serie_ctps: e?.serie_ctps ?? '',
+    uf_ctps: e?.uf_ctps ?? '',
+    ctps_emissao: e?.ctps_emissao ?? '',
     certificado_reservista: e?.certificado_reservista ?? '',
     dependentes: String(e?.dependentes ?? 0),
     dados_bancarios: e?.dados_bancarios ?? '',

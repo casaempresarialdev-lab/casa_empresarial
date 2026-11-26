@@ -47,15 +47,10 @@ export default async function CartaPublicaPage({ params }: { params: Promise<{ t
     return <CartaShell {...marca}><CartaAviso icon="alarm" titulo="Proposta expirada" texto="O prazo para responder terminou. Se ainda tiver interesse, fale com a empresa." /></CartaShell>
   }
 
-  const { data: emp } = carta.employee_id
-    ? await admin.from('employees').select('nome').eq('id', carta.employee_id as string).maybeSingle()
-    : { data: null }
-
+  // Nome e cargo já estão no texto da carta: no topo, só o prazo para responder
   const destaques = [
-    emp?.nome ? { icon: 'user' as const, texto: emp.nome as string } : null,
-    carta.cargo ? { icon: 'briefcase' as const, texto: carta.cargo as string } : null,
     { icon: 'alarm' as const, texto: `Responda até ${fmtDataHora(carta.expira_em as string)}` },
-  ].filter((d): d is NonNullable<typeof d> => !!d)
+  ]
 
   return (
     <CartaShell {...marca} destaques={destaques}>

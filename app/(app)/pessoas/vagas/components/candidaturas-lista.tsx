@@ -170,16 +170,11 @@ export function CandidaturasLista({ candidaturas, companyId, encerrada = false, 
             title={c.nome}
             subtitle={[c.cpf ? `CPF ${maskCpf(c.cpf)}` : null, c.email, maskTelefone(c.telefone), `Recebida em ${fmtDate(c.created_at)}`].filter(Boolean).join(' · ')}
             onClick={c.anexo_nome ? () => setVer(c) : undefined}
-            aside={
-              <>
-                {!encerrada && c.status === 'nova' && (
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setIniciar(c)}>Iniciar admissão</Button>
-                )}
-                <Selo cfg={CANDIDATURA_STATUS[c.status]} />
-              </>
-            }
+            aside={<Selo cfg={CANDIDATURA_STATUS[c.status]} />}
             actionsLabel={c.nome}
             actions={[
+              // Primeira ação do menu, para a candidatura nova
+              ...(!encerrada && c.status === 'nova' ? [{ icon: 'user' as const, label: 'Iniciar admissão', onClick: () => setIniciar(c) }] : []),
               ...(c.status === 'selecionada' ? [{ icon: 'users' as const, label: 'Ver no kanban', onClick: () => router.push('/pessoas/admissao') }] : []),
               ...(c.status !== 'nova' ? [{ icon: 'info' as const, label: 'Ver histórico', onClick: () => abrirHistorico(c) }] : []),
               ...(c.anexo_nome ? [

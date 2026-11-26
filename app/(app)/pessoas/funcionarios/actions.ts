@@ -23,7 +23,7 @@ const BUCKET = 'documentos'
 const MAX_DOC_SIZE = 20 * 1024 * 1024
 
 const DOC_KEYS = [
-  'foto', 'rg_cnh_frente', 'rg_verso', 'exame_admissional', 'cpf',
+  'foto', 'cin', 'cnh', 'rg_cnh_frente', 'rg_verso', 'exame_admissional', 'cpf',
   'comprovante_residencia', 'titulo_eleitor', 'ctps', 'pis', 'certidao', 'contrato',
   // Rescisão (migration 20261107000086)
   'exame_demissional', 'trct',
@@ -142,7 +142,11 @@ function parseEmployeeFields(formData: FormData) {
     tipo_contrato: (formData.get('tipo_contrato') as string) || null,
     pis_pasep: (formData.get('pis_pasep') as string) || null,
     matricula: (formData.get('matricula') as string) || null,
+    // Número, UF e emissão da CTPS: migration 20261126000111
+    numero_ctps: (formData.get('numero_ctps') as string) || null,
     serie_ctps: (formData.get('serie_ctps') as string) || null,
+    uf_ctps: ((formData.get('uf_ctps') as string) || '').trim().toUpperCase() || null,
+    ctps_emissao: (formData.get('ctps_emissao') as string) || null,
     certificado_reservista: (formData.get('certificado_reservista') as string) || null,
     dependentes: isNaN(depRaw) ? 0 : depRaw,
     dados_bancarios: (formData.get('dados_bancarios') as string) || null,
@@ -318,6 +322,8 @@ export async function updateEmployeeAction(employeeId: string, formData: FormDat
 
   const existingDocs: Partial<Record<DocKey, string | null>> = {
     foto: current.foto_path,
+    cin: current.doc_cin_path ?? null,
+    cnh: current.doc_cnh_path ?? null,
     rg_cnh_frente: current.doc_rg_cnh_frente_path,
     rg_verso: current.doc_rg_verso_path,
     exame_admissional: current.doc_exame_admissional_path,

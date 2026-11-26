@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/icon'
 import { FotoPicker } from '@/components/ui/foto-picker'
 import { Stepper, Tabs } from '@/components/ui/form-steps'
 import { FileViewer, triggerDownload, type ViewerFile } from '@/components/ui/file-viewer'
+import { DependentesFicha } from './dependentes-ficha'
 import { toast } from '@/lib/toast'
 import { ROTULO_ADICIONAL } from '@/lib/folha/config'
 import { ADICIONAIS_CARGO } from '@/lib/validations/folha'
@@ -21,7 +22,7 @@ import type { CompanyBenefit } from '../../../beneficios/queries'
 import { CampoCargo } from '../../../../empresa/estrutura/components/campo-cargo'
 import type { CargoOpcao } from '../../../../empresa/estrutura/tipos'
 import {
-  ARQUIVOS, CONTRATO_OPTIONS, GRAU_OPTIONS, STATUS_OPTIONS, STATUS_OPTIONS_PJ, TIPO_OPTIONS,
+  ARQUIVOS, arquivoVisivel, CONTRATO_OPTIONS, GRAU_OPTIONS, STATUS_OPTIONS, STATUS_OPTIONS_PJ, TIPO_OPTIONS,
   addDays, fmtDate, fmtMoney, isPjOuAutonomo, labelDe, maskCnpj, maskCpf, maskMoeda, maskTelefone, secoesVisiveis,
   tipoPorCaminho, valoresIniciais, valoresParaFormData,
   type ArquivoKey, type SecaoId, type Valores,
@@ -511,8 +512,17 @@ export function FuncionarioFicha({
               <Campo label="Matrícula" valor={v.matricula}>
                 <Input label="Matrícula" value={v.matricula} onChange={txt('matricula')} placeholder="Nº funcional" />
               </Campo>
+              <Campo label="Número da CTPS" valor={v.numero_ctps}>
+                <Input label="Número da CTPS" value={v.numero_ctps} onChange={txt('numero_ctps')} placeholder="Na CTPS digital, o CPF" />
+              </Campo>
               <Campo label="Série da CTPS" valor={v.serie_ctps}>
                 <Input label="Série da CTPS" value={v.serie_ctps} onChange={txt('serie_ctps')} placeholder="Ex.: 001" />
+              </Campo>
+              <Campo label="UF da CTPS" valor={v.uf_ctps}>
+                <Input label="UF da CTPS" value={v.uf_ctps} onChange={txt('uf_ctps')} placeholder="Ex.: BA" maxLength={2} />
+              </Campo>
+              <Campo label="Emissão da CTPS" valor={fmtDate(v.ctps_emissao)}>
+                <Input label="Emissão da CTPS" type="date" value={v.ctps_emissao} onChange={txt('ctps_emissao')} />
               </Campo>
               <Campo label="Certificado de reservista" valor={v.certificado_reservista}>
                 <Input label="Certificado de reservista" value={v.certificado_reservista} onChange={txt('certificado_reservista')} placeholder="Nº / categoria" />
@@ -540,6 +550,12 @@ export function FuncionarioFicha({
             </Campo>
           </Grade>
         </Bloco>
+        {/* Dependentes informados na admissão (somente leitura) */}
+        {!pj && employee && (
+          <Bloco titulo="Dependentes" descricao="Informados na admissão. Para alterar, use “Preencher no painel” na ficha da admissão.">
+            <DependentesFicha employeeId={employee.id} />
+          </Bloco>
+        )}
       </div>
     )
   }
@@ -653,7 +669,7 @@ export function FuncionarioFicha({
 
         <Bloco titulo="Documentos" descricao={leitura ? undefined : 'Imagens (JPG, PNG) ou PDF, até 20 MB cada. Todos são opcionais.'}>
           <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {ARQUIVOS.map((a) => {
+            {ARQUIVOS.filter((a) => arquivoVisivel(a, !!caminho(a.key))).map((a) => {
               const salvo = caminho(a.key)
               const novo = arquivosNovos[a.key]
               const removido = !!removidos[a.key]

@@ -28,15 +28,6 @@ export function SocioPage({ socio, companyId, outrasParticipacoes, abrirDocument
 
   return (
     <div className="space-y-4">
-      <button
-        type="button"
-        onClick={backToList}
-        className="flex items-center gap-1.5 text-sm"
-        style={{ color: 'var(--color-text-muted)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-      >
-        ← Quadro Societário
-      </button>
-
       {/* Título e breadcrumb na mesma linha */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex items-center gap-3 min-w-0 animate-enter">

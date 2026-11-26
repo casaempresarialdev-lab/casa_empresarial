@@ -32,6 +32,37 @@ export async function avisarReprovacao(opcoes: {
   }).catch(() => ({ status: 'falhou' as const, error: 'erro no envio' }))
 }
 
+/** Confirmação para quem se candidatou pelo link público da vaga */
+export async function confirmarCandidatura(opcoes: {
+  companyId: string
+  nome: string
+  email: string
+  vagaTitulo: string
+}): Promise<SendResult> {
+  const { companyId, nome, email, vagaTitulo } = opcoes
+  const branding = await getEmailBranding(companyId)
+  const primeiroNome = nome.split(' ')[0]
+  const recebida = `Recebemos sua candidatura para a vaga ${vagaTitulo} na ${branding.nome}.`
+  const proximos = 'Nossa equipe vai analisar seu perfil e o arquivo enviado. Se você seguir no processo seletivo, entraremos em contato por e-mail ou telefone.'
+
+  return sendEmail({
+    to: email,
+    subject: `Candidatura recebida: ${vagaTitulo}`,
+    text: `Olá, ${primeiroNome}.\n\n${recebida}\n\n${proximos}\n\nObrigado pelo interesse!`,
+    html: layoutEmail({
+      branding,
+      previa: recebida,
+      titulo: 'Candidatura recebida',
+      blocos: [
+        { tipo: 'texto', html: `Olá, ${escapeHtml(primeiroNome)}.` },
+        { tipo: 'texto', html: escapeHtml(recebida) },
+        { tipo: 'texto', html: escapeHtml(proximos) },
+        { tipo: 'nota', html: 'Obrigado pelo interesse! Este é um e-mail automático: não é preciso responder.' },
+      ],
+    }),
+  }).catch(() => ({ status: 'falhou' as const, error: 'erro no envio' }))
+}
+
 /** Carta proposta: o e-mail leva ao link público, onde o candidato lê e responde */
 export async function enviarCartaProposta(opcoes: {
   companyId: string
