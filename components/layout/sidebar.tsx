@@ -88,13 +88,12 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
   // pela foto, a pessoa troca para o menu de colaborador e volta para a gestão.
   const acessoDuplo = !isColaborador && atalhos.length > 0 && navGestao.some((i) => i.children)
   const comoColaborador = acessoDuplo && modoColaborador
-  const minhaFicha = myEmployeeId ? [{ label: 'Minha ficha', href: `/pessoas/funcionarios/${myEmployeeId}`, icon: 'user' } as NavLeaf] : []
   const navItems: NavItem[] = isColaborador
     ? [
         ...colaboradorItens,
         ...(myEmployeeId ? [{ label: 'Meus Dados', href: `/pessoas/funcionarios/${myEmployeeId}`, icon: 'user' } as NavLeaf] : []),
       ]
-    : comoColaborador ? minhaFicha : navGestao
+    : comoColaborador ? [] : navGestao
   // Na gestão, quem tem acesso duplo não vê a seção "Sou colaborador" (fica no modo de colaborador)
   const atalhosNoMenu = acessoDuplo && !comoColaborador ? [] : atalhos
   const areaCount = navItems.filter((i) => i.children).length
@@ -156,7 +155,7 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
       ? 'modo_colaborador=1; path=/; max-age=31536000; SameSite=Lax'
       : 'modo_colaborador=; path=/; max-age=0; SameSite=Lax'
     closeMobile()
-    router.push(colaborador && myEmployeeId ? `/pessoas/funcionarios/${myEmployeeId}` : '/dashboard')
+    router.push(colaborador ? '/sou-colaborador' : '/dashboard')
     router.refresh()
   }
 
