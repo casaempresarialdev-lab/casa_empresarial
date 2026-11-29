@@ -16,6 +16,9 @@ import type { Carta, EmAdmissao, Exame, Historico, OnboardingTokenInfo } from '.
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
+/** Finalizadas mostradas de início na coluna; "Ver mais" traz as seguintes */
+const FINALIZADAS_POR_VEZ = 20
+
 function situacaoLink(t: OnboardingTokenInfo | undefined): 'none' | 'pending' | 'done' | 'expired' {
   if (!t) return 'none'
   if (t.used_at) return 'done'
@@ -61,6 +64,7 @@ export function AdmissaoClient({ employees, tokens, photoUrls, companyId, histor
   const [vagaFiltro, setVagaFiltro] = useState('todas')
   const [busca, setBusca] = useState('')
   const [exibirEspera, setExibirEspera] = useState(false)
+  const [qtdFinalizadas, setQtdFinalizadas] = useState(FINALIZADAS_POR_VEZ)
 
   const etapaDe = (e: EmAdmissao): string =>
     movidos[e.id] ?? (e.admission_stage && indiceEtapa(etapas, e.admission_stage) >= 0 ? e.admission_stage : ETAPA_INICIAL)
@@ -68,7 +72,9 @@ export function AdmissaoClient({ employees, tokens, photoUrls, companyId, histor
   // Colunas: as etapas ativas; uma inativa só aparece enquanto ainda tiver alguém nela
   const colunas = etapas.filter((x) => x.ativo || employees.some((e) => etapaDe(e) === x.key))
 
-  const emEspera = employees.filter((e) => e.admissao_em_espera).length
+  const finalizada = (e: EmAdmissao) => e.admission_stage === ETAPA_FINAL
+  const emAndamento = employees.filter((e) => !finalizada(e))
+  const emEspera = emAndamento.filter((e) => e.admissao_em_espera).length
   const vagas = [...new Map(employees.filter((e) => e.vaga).map((e) => [e.vaga!.id, e.vaga!.titulo])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]))
   const opcoesVaga = [
@@ -127,12 +133,12 @@ export function AdmissaoClient({ employees, tokens, photoUrls, companyId, histor
         <div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>
-              {employees.length === 0 ? 'Nenhuma admissão em andamento' : plural(employees.length, 'admissão em andamento', 'admissões em andamento')}
+              {emAndamento.length === 0 ? 'Nenhuma admissão em andamento' : plural(emAndamento.length, 'admissão em andamento', 'admissões em andamento')}
             </h2>
             <AddButton onClick={() => router.push('/pessoas/admissao/novo')} label="Nova admissão" />
           </div>
           <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-            {employees.length === 0
+            {emAndamento.length === 0
               ? 'Inicie uma admissão a partir das candidaturas de uma vaga, ou diretamente em "Nova admissão".'
               : emEspera ? plural(emEspera, 'em espera', 'em espera') : 'Ninguém em espera'}
           </p>
@@ -153,9 +159,12 @@ export function AdmissaoClient({ employees, tokens, photoUrls, companyId, histor
         <div className="overflow-x-auto pb-2 -mx-1 px-1 flex-1 flex flex-col">
           <div className="flex gap-3 flex-1" style={{ minWidth: `${colunas.length * 252}px` }}>
             {colunas.map((etapa) => {
-              const cards = visiveis.filter((e) => etapaDe(e) === etapa.key)
-              const destacar = sobre === etapa.key
               const final = etapa.key === ETAPA_FINAL
+              // Finalizadas: da mais recente para a mais antiga, aos poucos
+              const todos = visiveis.filter((e) => etapaDe(e) === etapa.key)
+              const ordenados = final ? [...todos].sort((a, b) => (b.admissao_finalizada_em ?? '').localeCompare(a.admissao_finalizada_em ?? '')) : todos
+              const cards = final ? ordenados.slice(0, qtdFinalizadas) : ordenados
+              const destacar = sobre === etapa.key
               return (
                 <section
                   key={etapa.key}
@@ -182,15 +191,15 @@ export function AdmissaoClient({ employees, tokens, photoUrls, companyId, histor
                       {etapa.label}
                       {!etapa.ativo && <span className="ml-1.5 font-semibold" style={{ color: 'var(--color-text-muted)' }}>· inativa</span>}
                     </h3>
-                    {!final && (
+                    {(!final || todos.length > 0) && (
                       <span className="text-xs rounded-full px-1.5 py-0.5 font-semibold shrink-0" style={{ backgroundColor: 'color-mix(in srgb, var(--color-brand) 15%, transparent)', color: 'var(--color-brand)' }}>
-                        {cards.length}
+                        {todos.length}
                       </span>
                     )}
                   </header>
 
                   <div className="flex flex-col gap-2 px-2 pb-3 flex-1 min-h-[96px]">
-                    {final && (
+                    {final && todos.length === 0 && (
                       <p className="text-xs text-center px-2 py-6 rounded-lg border-2 border-dashed" style={{ borderColor: destacar ? 'var(--color-brand)' : 'color-mix(in srgb, var(--color-brand) 35%, transparent)', color: 'var(--color-text-muted)' }}>
                         A admissão termina ao concluir a última etapa na ficha. A pessoa entra na Equipe.
                       </p>
@@ -204,7 +213,7 @@ export function AdmissaoClient({ employees, tokens, photoUrls, companyId, histor
                       return (
                         <article
                           key={e.id}
-                          draggable
+                          draggable={!finalizada(e)}
                           onDragStart={(ev) => { ev.dataTransfer.setData('empId', e.id); ev.dataTransfer.effectAllowed = 'move'; setArrastando(e.id) }}
                           onDragEnd={() => { setArrastando(null); setSobre(null) }}
                           onClick={() => router.push(`/pessoas/admissao/${e.id}`)}
@@ -250,6 +259,7 @@ export function AdmissaoClient({ employees, tokens, photoUrls, companyId, histor
                                 })()}
                                 {etapa.key === ETAPA_CONTABILIDADE && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ backgroundColor: '#FEF3C7', color: '#B45309' }}>Ficha ainda não enviada</span>}
                                 {etapa.key === ETAPA_AGUARDAR_CONTABILIDADE && e.admissao_contabilidade_enviada_em && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ backgroundColor: '#DBEAFE', color: '#1D4ED8' }}>Enviada em {fmtDataHora(e.admissao_contabilidade_enviada_em).split(' às ')[0]}</span>}
+                                {final && e.admissao_finalizada_em && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ backgroundColor: '#DCFCE7', color: '#15803D' }}>Concluída em {fmtDataHora(e.admissao_finalizada_em).split(' às ')[0]}</span>}
                                 {etapa.key === ETAPA_CONTRATO && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ backgroundColor: '#FEF3C7', color: '#B45309' }}>Aguardando contrato assinado</span>}
                                 {!etapa.padrao && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md" style={{ backgroundColor: '#F3F4F6', color: '#4B5563' }}>Controle interno</span>}
                                 {etapa.key === ETAPA_CARTA && situacao === 'done' && <span className="text-[11px] font-semibold px-1.5 rounded-full" style={{ backgroundColor: '#DCFCE7', color: '#15803D' }}>Dados preenchidos</span>}
@@ -261,6 +271,11 @@ export function AdmissaoClient({ employees, tokens, photoUrls, companyId, histor
                         </article>
                       )
                     })}
+                    {final && todos.length > cards.length && (
+                      <button type="button" onClick={() => setQtdFinalizadas((n) => n + FINALIZADAS_POR_VEZ)} className="text-xs font-semibold py-2 rounded-lg hover:underline" style={{ color: 'var(--color-brand)' }}>
+                        Ver mais ({todos.length - cards.length})
+                      </button>
+                    )}
                   </div>
                 </section>
               )

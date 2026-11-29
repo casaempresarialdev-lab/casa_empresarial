@@ -1,9 +1,9 @@
-import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer'
+import { Document, Page, Text, View, StyleSheet, Image, Link } from '@react-pdf/renderer'
 import type { Employee } from '../../queries'
 import type { CompanyBenefit } from '../../../beneficios/queries'
 import type { Company } from '../../../../empresa/queries'
 import {
-  ARQUIVOS, arquivoVisivel, CONTRATO_OPTIONS, STATUS_CFG, fmtDate, fmtMoney, iniciais, isPjOuAutonomo, labelDe,
+  ARQUIVOS, arquivoVisivel, STATUS_CFG, fmtDate, fmtMoney, iniciais, isPjOuAutonomo, labelDe,
   maskCnpj, maskCpf, tipoLabel, GRAU_OPTIONS,
 } from './ficha-config'
 import { CabecalhoPdf, coresPdf } from '@/components/pdf/cabecalho-pdf'
@@ -43,6 +43,7 @@ const s = StyleSheet.create({
   rotulo: { fontSize: 6.5, color: C.muted, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 2 },
   valor: { fontSize: 9, color: C.text },
   vazio: { fontSize: 9, color: '#9CA3AF' },
+  link: { fontSize: 9, fontFamily: 'Helvetica-Bold', textDecoration: 'underline' },
 
   footer: {
     position: 'absolute', bottom: 18, left: 32, right: 32, flexDirection: 'row', justifyContent: 'space-between',
@@ -51,7 +52,8 @@ const s = StyleSheet.create({
   footerText: { fontSize: 7, color: C.muted },
 })
 
-type Item = { rotulo: string; valor: string | null | undefined; largo?: boolean }
+/** link: o valor vira um link clicável no PDF */
+type Item = { rotulo: string; valor: string | null | undefined; largo?: boolean; link?: string }
 
 function Secao({ titulo, itens, cor }: { titulo: string; itens: Item[]; cor: string }) {
   return (
@@ -61,7 +63,9 @@ function Secao({ titulo, itens, cor }: { titulo: string; itens: Item[]; cor: str
         {itens.map((it) => (
           <View key={it.rotulo} style={it.largo ? [s.celula, s.celulaLarga] : s.celula}>
             <Text style={s.rotulo}>{it.rotulo}</Text>
-            <Text style={it.valor ? s.valor : s.vazio}>{it.valor || '—'}</Text>
+            {it.link && it.valor
+              ? <Link src={it.link} style={[s.link, { color: cor }]}>{it.valor}</Link>
+              : <Text style={it.valor ? s.valor : s.vazio}>{it.valor || '—'}</Text>}
           </View>
         ))}
       </View>
@@ -76,10 +80,12 @@ interface Props {
   foto: string | null
   benefits: CompanyBenefit[]
   geradoEm: string
+  /** Endereço do sistema (ex.: https://app.exemplo.com): os arquivos viram links que pedem login */
+  linkBase: string
 }
 
 // Ficha cadastral do funcionário em PDF (mesmas seções da tela)
-export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Props) {
+export function FichaPdf({ employee: e, company, foto, benefits, geradoEm, linkBase }: Props) {
   const pj = isPjOuAutonomo(e.tipo_contrato)
   const status = STATUS_CFG[e.status]
   const empresa = company?.nome_fantasia || company?.razao_social || ''
@@ -89,7 +95,7 @@ export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Pro
   const identificacao: Item[] = [
     { rotulo: 'Nome completo', valor: e.nome, largo: true },
     { rotulo: 'CPF', valor: e.cpf ? maskCpf(e.cpf) : null },
-    { rotulo: 'RG', valor: e.rg },
+    { rotulo: 'Identidade', valor: e.rg },
     { rotulo: 'Nascimento', valor: fmtDate(e.nascimento) },
     { rotulo: 'Telefone', valor: e.telefone },
     { rotulo: 'E-mail', valor: e.email },
@@ -111,17 +117,10 @@ export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Pro
         { rotulo: 'Status', valor: status?.label },
         { rotulo: 'Grau de instrução', valor: labelDe(GRAU_OPTIONS, e.grau_instrucao) },
         { rotulo: 'Salário bruto', valor: fmtMoney(e.salario) },
-        { rotulo: 'Plano de saúde', valor: e.plano_saude ? 'Sim' : 'Não' },
       ]
 
   const datas: Item[] = [
     { rotulo: 'Admissão', valor: fmtDate(e.data_admissao) },
-    { rotulo: 'Status do contrato', valor: labelDe(CONTRATO_OPTIONS, e.status_contrato) },
-    { rotulo: 'Fim do 1º período de experiência', valor: fmtDate(e.fim_experiencia_1) },
-    { rotulo: 'Fim do 2º período de experiência', valor: fmtDate(e.fim_experiencia_2) },
-    { rotulo: 'Vencimento de férias', valor: fmtDate(e.vcto_ferias) },
-    { rotulo: 'Conceder férias até', valor: fmtDate(e.conceder_ferias_ate) },
-    { rotulo: 'Próximo exame periódico', valor: fmtDate(e.exame_periodico) },
     ...(e.data_demissao ? [{ rotulo: 'Demissão', valor: fmtDate(e.data_demissao) }] : []),
   ]
 
@@ -149,11 +148,13 @@ export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Pro
           largo: true,
         }]
       : []),
-    ...(!pj ? [{ rotulo: 'Registro de ponto pelo colaborador', valor: e.pin_ativo ? 'Permitido' : 'Não permitido' }] : []),
-    { rotulo: 'Acesso ao sistema', valor: e.profile_id ? 'Sim' : 'Não' },
   ]
 
-  const arquivos: Item[] = ARQUIVOS.filter((a) => arquivoVisivel(a, !!e[a.col])).map((a) => ({ rotulo: a.label, valor: e[a.col] ? 'Anexado' : null }))
+  const arquivos: Item[] = ARQUIVOS.filter((a) => arquivoVisivel(a, !!e[a.col])).map((a) => ({
+    rotulo: a.label,
+    valor: e[a.col] ? 'Ver arquivo' : null,
+    link: e[a.col] ? `${linkBase}/pessoas/funcionarios/${e.id}/arquivo/${a.key}` : undefined,
+  }))
 
   return (
     <Document title={`Ficha - ${e.nome}`} author={empresa}>
@@ -181,7 +182,7 @@ export function FichaPdf({ employee: e, company, foto, benefits, geradoEm }: Pro
         <Secao titulo={pj ? 'Contrato e valores' : 'Cargo e remuneração'} itens={cargo} cor={cores.marca} />
         {!pj && <Secao titulo="Datas e contrato" itens={datas} cor={cores.marca} />}
         <Secao titulo="Documentação" itens={documentacao} cor={cores.marca} />
-        <Secao titulo={pj ? 'Acessos' : 'Benefícios e acessos'} itens={beneficios} cor={cores.marca} />
+        {!pj && <Secao titulo="Benefícios" itens={beneficios} cor={cores.marca} />}
         <Secao titulo="Arquivos" itens={arquivos} cor={cores.marca} />
 
         <View style={s.footer} fixed>

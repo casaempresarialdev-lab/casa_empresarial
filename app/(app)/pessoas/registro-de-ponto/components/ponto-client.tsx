@@ -12,7 +12,8 @@ import { Icon } from '@/components/ui/icon'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import { Modal } from '@/components/ui/modal'
 import { toast } from '@/lib/toast'
-import { generateMonth } from '@/lib/escala/generate'
+import { generateRange } from '@/lib/escala/generate'
+import { diasDoPeriodo, intervaloCurto } from '@/lib/escala/periodo'
 import type { ScheduleRule, ScheduleException, DayResult } from '@/lib/escala/generate'
 import type { FeriadoEmpresa } from '@/lib/escala/feriados'
 import { minutosTrabalhados, rotuloBatida } from '@/lib/ponto'
@@ -24,6 +25,8 @@ import { AbaAusencias } from './aba-ausencias'
 import { Aprovacoes } from './aprovacoes'
 import { ModalPonto } from './modal-ponto'
 import { LinkMapa, TextoLocal } from './texto-local'
+import { getSituacao, horariosDe, type SituacaoInfo, type Status } from './situacao-ponto'
+import { ActionMenu } from '@/components/ui/action-menu'
 
 interface Props {
   records: TimeRecord[]
@@ -38,29 +41,20 @@ interface Props {
   company: Company | null
   mes: number
   ano: number
+  /** Período da competência (com o dia de corte da folha, não é o mês cheio) */
+  inicio: string
+  fim: string
+  comCorte: boolean
+  /** Tolerância da configuração da folha */
+  toleranciaPadrao: number
   abaInicial: number
 }
 
 const MESES       = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro']
 const DIAS_SEMANA = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
 
-type Status =
-  | 'ok'
-  | 'atraso'
-  | 'saida_antecipada'
-  | 'incompleto'
-  | 'em_andamento'
-  | 'pendente'
-  | 'ausente'
-  | 'folga'
-  | 'folga_extra'
-  | 'ferias'
-  | 'falta'
-  | 'atestado'
-  | 'previsto'
-  | 'sem_escala'
-
-type SituacaoInfo = { label: string; color: string; bg: string; status: Status }
+const hora = (ts: string | null | undefined) => horaDe(ts) || '—'
+const textoBatidas = (r: TimeRecord | null) => faixasDeHorario(horariosDe(r)).join('  ·  ') || '—'
 
 type DayEntry = {
   empId: string
@@ -92,75 +86,6 @@ const FILTRO_SITUACAO: { value: string; label: string }[] = [
 const SKIP_METRICS = new Set<Status>(['folga', 'folga_extra', 'sem_escala', 'ferias', 'atestado', 'pendente'])
 
 const BOTAO_CAIXA = 'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-sm font-medium transition-colors hover:bg-gray-50 shrink-0'
-
-const hora = (ts: string | null | undefined) => horaDe(ts) || '—'
-const horariosDe = (r: TimeRecord | null) => (r?.batidas ?? []).map((b) => b.em)
-/** A última batida só é saída quando o número de batidas é par */
-const saidaDe = (h: string[]) => (h.length && h.length % 2 === 0 ? h[h.length - 1] : null)
-const textoBatidas = (r: TimeRecord | null) => faixasDeHorario(horariosDe(r)).join('  ·  ') || '—'
-
-/** Minutos do dia no horário de Brasília */
-function minutosDoDia(ts: string) {
-  const [h, m] = horaDe(ts).split(':').map(Number)
-  return h * 60 + m
-}
-
-function getSituacao(
-  record: TimeRecord | null,
-  dayResult: DayResult | null,
-  toleranciaMin: number,
-  isToday: boolean,
-  isFuture: boolean,
-): SituacaoInfo {
-  if (record?.tipo === 'ferias') return { label: 'Férias',  color: '#1E8449', bg: '#E9F7EF', status: 'ferias' }
-  if (record?.tipo === 'falta')  return { label: 'Falta',   color: '#C0392B', bg: '#FDEDEC', status: 'falta'  }
-  if (record?.tipo === 'atestado') return { label: 'Atestado', color: '#2471A3', bg: '#EBF5FB', status: 'atestado' }
-
-  const noSchedule = !dayResult || dayResult.tipo === 'sem_regra'
-  if (noSchedule) {
-    if (!record) return { label: 'Sem escala', color: '#BDC3C7', bg: '#F8F9FA', status: 'sem_escala' }
-    return { label: 'Normal', color: '#17A589', bg: '#EAF4F4', status: 'ok' }
-  }
-
-  if (dayResult.tipo === 'folga') {
-    if (!record || record.tipo === 'folga')
-      return { label: 'Folga', color: '#7F8C8D', bg: '#F2F3F4', status: 'folga' }
-    return { label: 'Extra na folga', color: '#2471A3', bg: '#EBF5FB', status: 'folga_extra' }
-  }
-
-  const horarios = horariosDe(record)
-  const saida = saidaDe(horarios)
-
-  if (!record || !horarios.length) {
-    if (isFuture) return { label: 'Previsto',   color: '#2471A3', bg: '#EBF5FB', status: 'previsto'   }
-    if (isToday)  return { label: 'Pendente', color: '#7F8C8D', bg: '#F2F3F4', status: 'pendente' }
-    return { label: 'Ausente', color: '#C0392B', bg: '#FDEDEC', status: 'ausente' }
-  }
-
-  if (!saida) {
-    if (isToday) return { label: 'Em andamento', color: '#D35400', bg: '#FDEBD0', status: 'em_andamento' }
-    return { label: 'Sem saída', color: '#E67E22', bg: '#FDEBD0', status: 'incompleto' }
-  }
-
-  if (record.tipo === 'folga') return { label: 'Folga não prevista', color: '#8E44AD', bg: '#F4ECF7', status: 'folga_extra' }
-
-  let isLate = false, lateMin = 0, isEarlyOut = false
-
-  if (dayResult.hora_entrada) {
-    const [eh, em] = dayResult.hora_entrada.split(':').map(Number)
-    lateMin = minutosDoDia(horarios[0]) - (eh * 60 + em)
-    if (lateMin > toleranciaMin) isLate = true
-  }
-
-  if (dayResult.hora_saida) {
-    const [sh, sm] = dayResult.hora_saida.split(':').map(Number)
-    if (minutosDoDia(saida) < sh * 60 + sm) isEarlyOut = true
-  }
-
-  if (isLate)     return { label: `Atraso ${lateMin}min`, color: '#D35400', bg: '#FDEBD0', status: 'atraso'           }
-  if (isEarlyOut) return { label: 'Saída antecipada',     color: '#D35400', bg: '#FDEBD0', status: 'saida_antecipada' }
-  return { label: 'No prazo', color: '#17A589', bg: '#EAF4F4', status: 'ok' }
-}
 
 function formatDate(dateStr: string) {
   const [y, m, d] = dateStr.split('-').map(Number)
@@ -266,11 +191,11 @@ function ModalDetalhar({ entry, onClose }: { entry: DayEntry; onClose: () => voi
 }
 
 // Registro de ponto da equipe: lista do mês e aprovação dos ajustes pedidos pelos colaboradores
-export function PontoClient({ records, employees, rules, exceptions, feriados, ajustes, ausencias, companyId, company, mes, ano, abaInicial }: Props) {
+export function PontoClient({ records, employees, rules, exceptions, feriados, ajustes, ausencias, companyId, company, mes, ano, inicio, fim, comCorte, toleranciaPadrao, abaInicial }: Props) {
   const router = useRouter()
 
   const [aba, setAba] = useState(abaInicial)
-  const [tolerancia, setTolerancia] = useState(10)
+  const [tolerancia, setTolerancia] = useState(toleranciaPadrao)
   const [filterEmployee, setFilterEmployee] = useState('')
   const [filterSituacao, setFilterSituacao] = useState('todas')
   const [modal, setModal] = useState<ModalState | null>(null)
@@ -283,10 +208,12 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
   const scheduleMap = useMemo(() => {
     const map = new Map<string, DayResult>()
     for (const emp of employees) {
-      for (const d of generateMonth(rules, exceptions, mes, ano, emp.id, feriados)) map.set(`${emp.id}|${d.date}`, d)
+      for (const d of generateRange(rules, exceptions, inicio, fim, emp.id, feriados)) map.set(`${emp.id}|${d.date}`, d)
     }
     return map
-  }, [employees, rules, exceptions, feriados, mes, ano])
+  }, [employees, rules, exceptions, feriados, inicio, fim])
+
+  const dias = useMemo(() => diasDoPeriodo(inicio, fim), [inicio, fim])
 
   const recordsMap = useMemo(() => {
     const map = new Map<string, TimeRecord>()
@@ -295,13 +222,11 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
   }, [records])
 
   const dayEntries = useMemo(() => {
-    const totalDias = new Date(ano, mes, 0).getDate()
     const emps = filterEmployee ? employees.filter(e => e.id === filterEmployee) : employees
     const entries: DayEntry[] = []
 
     for (const emp of emps) {
-      for (let d = 1; d <= totalDias; d++) {
-        const dateStr   = `${ano}-${String(mes).padStart(2,'0')}-${String(d).padStart(2,'0')}`
+      for (const dateStr of dias) {
         const isToday   = dateStr === today
         const isFuture  = dateStr > today
         const dayResult = scheduleMap.get(`${emp.id}|${dateStr}`) ?? null
@@ -318,7 +243,7 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
 
     entries.sort((a, b) => b.date.localeCompare(a.date) || a.empNome.localeCompare(b.empNome))
     return entries
-  }, [employees, scheduleMap, recordsMap, mes, ano, filterEmployee, tolerancia, today])
+  }, [employees, scheduleMap, recordsMap, dias, filterEmployee, tolerancia, today])
 
   const metrics = useMemo(() => {
     let expected = 0, present = 0, absent = 0, late = 0
@@ -371,35 +296,79 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
     if (!('error' in r)) router.refresh()
   }
 
-  // PDF no padrão dos relatórios (só a marca, títulos da tabela na cor da empresa)
-  async function exportarPDF() {
-    const hasFuncCol = !filterEmployee
-    const pessoa = filterEmployee ? employees.find((e) => e.id === filterEmployee)?.nome : null
-    const dados = {
-      subtitulo: `${MESES[mes - 1]} ${ano}${pessoa ? ` · ${pessoa}` : ''}`,
-      colunas: [...(hasFuncCol ? ['Funcionário'] : []), 'Data', 'Previsto', 'Registros', 'Horas', 'Situação'],
-      larguras: hasFuncCol ? [44, 30, 24, 110, 22, 28] : [30, 24, 150, 22, 28],
-      linhas: visiveis.map(e => [
-        ...(hasFuncCol ? [e.empNome] : []),
-        `${formatDate(e.date)} ${weekday(e.date)}`,
-        getPrevistoLabel(e.dayResult),
-        textoBatidas(e.record),
-        horasTrabalhadas(e.record),
-        e.sit.label,
-      ]),
-      geradoEm: new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date()),
-    }
+  const geradoEm = () => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date())
+
+  async function baixarPdf(blobDe: () => Promise<Blob>, nome: string) {
     try {
       await toast.promise((async () => {
-        const [{ pdf }, { RegistroPontoPdf }] = await Promise.all([import('@react-pdf/renderer'), import('./registro-ponto-pdf')])
-        const blob = await pdf(<RegistroPontoPdf company={company} d={dados} />).toBlob()
+        const blob = await blobDe()
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `registro-ponto-${mes}-${ano}.pdf`
+        a.download = nome
         a.click()
         URL.revokeObjectURL(url)
       })(), { loading: 'Gerando o PDF…', success: 'PDF baixado.', error: 'Não foi possível gerar o PDF.' })
+    } catch {
+      // A mensagem de erro já apareceu
+    }
+  }
+
+  // Espelho de ponto: uma seção por colaborador (página nova, cabeçalho, dias do período em ordem, totais e assinatura)
+  async function exportarPDF() {
+    // Sem filtro de situação, o espelho traz todos os dias até hoje (inclusive as folgas, que a lista da equipe esconde)
+    const fonte: DayEntry[] = filterSituacao !== 'todas' ? visiveis : (filterEmployee ? employees.filter((x) => x.id === filterEmployee) : employees).flatMap((emp) =>
+      dias.flatMap((date) => {
+        const dayResult = scheduleMap.get(`${emp.id}|${date}`) ?? null
+        const record = recordsMap.get(`${emp.id}|${date}`) ?? null
+        const isFuture = date > today
+        if ((!dayResult || dayResult.tipo === 'sem_regra') && !record) return []
+        if (isFuture && !record) return []
+        return [{ empId: emp.id, empNome: emp.nome, empCargo: emp.cargo, date, dayResult, record, sit: getSituacao(record, dayResult, tolerancia, date === today, isFuture), isToday: date === today, isFuture }]
+      }))
+    const porPessoa = new Map<string, DayEntry[]>()
+    for (const e of fonte) porPessoa.set(e.empId, [...(porPessoa.get(e.empId) ?? []), e])
+    const pessoas = [...porPessoa.values()]
+      .sort((a, b) => a[0].empNome.localeCompare(b[0].empNome, 'pt-BR'))
+      .map((dias) => {
+        const emOrdem = [...dias].sort((a, b) => a.date.localeCompare(b.date))
+        const minutos = emOrdem.reduce((t, e) => t + minutosTrabalhados(horariosDe(e.record)), 0)
+        const conta = (...st: Status[]) => emOrdem.filter((e) => !e.isFuture && st.includes(e.sit.status)).length
+        const h = Math.floor(minutos / 60), m = minutos % 60
+        return {
+          nome: emOrdem[0].empNome,
+          detalhe: emOrdem[0].empCargo ?? '',
+          linhas: emOrdem.map((e) => [`${formatDate(e.date)} ${weekday(e.date)}`, getPrevistoLabel(e.dayResult), textoBatidas(e.record), horasTrabalhadas(e.record), e.sit.label]),
+          totais: [
+            ['Horas trabalhadas', m ? `${h}h ${String(m).padStart(2, '0')}min` : `${h}h`],
+            ['Presenças', String(conta('ok', 'atraso', 'saida_antecipada', 'incompleto', 'folga_extra'))],
+            ['Atrasos', String(conta('atraso'))],
+            ['Faltas e ausências', String(conta('ausente', 'falta'))],
+            ['Atestados', String(conta('atestado'))],
+            ['Férias', String(conta('ferias'))],
+          ] as [string, string][],
+        }
+      })
+    if (!pessoas.length) { toast.error('Nenhum registro para exportar com os filtros atuais.'); return }
+    const dados = {
+      periodo: `${MESES[mes - 1]} ${ano}${comCorte ? ` (${intervaloCurto({ inicio, fim })})` : ''}`,
+      pessoas,
+      geradoEm: new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date()),
+    }
+    const arquivo = pessoas.length === 1
+      ? `espelho-ponto-${pessoas[0].nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')}-${mes}-${ano}.pdf`
+      : `espelho-ponto-${mes}-${ano}.pdf`
+    try {
+      await toast.promise((async () => {
+        const [{ pdf }, { EspelhoPontoPdf }] = await Promise.all([import('@react-pdf/renderer'), import('./registro-ponto-pdf')])
+        const blob = await pdf(<EspelhoPontoPdf company={company} d={dados} />).toBlob()
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = arquivo
+        a.click()
+        URL.revokeObjectURL(url)
+      })(), { loading: 'Gerando o PDF…', success: pessoas.length === 1 ? 'PDF baixado.' : `PDF com ${pessoas.length} colaboradores baixado.`, error: 'Não foi possível gerar o PDF.' })
     } catch {
       // A mensagem de erro já apareceu
     }
@@ -448,7 +417,7 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
       {aba === 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
           <SummaryCard icon="star" title="Presença" value={`${metrics.rate}%`} caption="dos dias esperados" accent={metrics.rate < 75 ? 'red' : metrics.rate < 90 ? 'yellow' : undefined} />
-          <SummaryCard icon="calendar" title="Dias esperados" value={metrics.expected} caption={`até hoje em ${MESES[mes - 1].toLowerCase()}`} delay={60} />
+          <SummaryCard icon="calendar" title="Dias esperados" value={metrics.expected} caption={comCorte ? `até hoje, de ${intervaloCurto({ inicio, fim })}` : `até hoje em ${MESES[mes - 1].toLowerCase()}`} delay={60} />
           <SummaryCard icon="check" title="Presentes" value={metrics.present} caption="dias com ponto" delay={120} />
           <SummaryCard icon="info" title="Ausências" value={metrics.absent} caption="faltas e dias sem ponto" accent={metrics.absent > 0 ? 'red' : undefined} delay={180} />
           <SummaryCard icon="alarm" title="Atrasos" value={metrics.late} caption={`acima de ${tolerancia} min de tolerância`} accent={metrics.late > 0 ? 'yellow' : undefined} delay={240} />
@@ -456,20 +425,15 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
       )}
 
       <div className={aba === 0 ? 'app-card p-5 flex flex-col gap-4' : 'hidden'}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1" style={{ color: 'var(--color-sidebar-text)' }}>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 mr-1" style={{ color: 'var(--color-sidebar-text)' }}>
             <button type="button" onClick={() => navMes(-1)} aria-label="Mês anterior" className={seta}><Icon name="chevron-left" size={18} /></button>
-            <span className="w-36 text-center text-sm font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>{MESES[mes - 1]} {ano}</span>
+            <span className="w-36 text-center text-sm font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>
+              {MESES[mes - 1]} {ano}
+              {comCorte && <span className="block text-[11px] font-medium" style={{ color: 'var(--color-text-muted)' }}>{intervaloCurto({ inicio, fim })}</span>}
+            </span>
             <button type="button" onClick={() => navMes(1)} aria-label="Próximo mês" className={seta}><Icon name="chevron-right" size={18} /></button>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={exportarPDF} className={BOTAO_CAIXA} style={estiloBotao}><Icon name="download" size={16} /> PDF</button>
-            <button type="button" onClick={exportarExcel} className={BOTAO_CAIXA} style={estiloBotao}><Icon name="download" size={16} /> Excel</button>
-            <AddButton onClick={() => setModal({ record: null })} label="Lançar ponto" />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
           <FilterSelect
             value={filterEmployee}
             onChange={setFilterEmployee}
@@ -490,7 +454,19 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
           {(filterEmployee || filterSituacao !== 'todas') && (
             <FilterResult total={visiveis.length} onClear={() => { setFilterEmployee(''); setFilterSituacao('todas') }} />
           )}
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <ActionMenu
+              label="Baixar"
+              trigger={{ text: 'Baixar', icon: 'download', className: BOTAO_CAIXA, style: estiloBotao }}
+              items={[
+                { icon: 'file', label: 'PDF', onClick: exportarPDF },
+                { icon: 'grid', label: 'Excel', onClick: exportarExcel },
+              ]}
+            />
+            <AddButton onClick={() => setModal({ record: null })} label="Lançar ponto" />
+          </div>
         </div>
+
 
         <ul className="flex flex-col gap-3">
           {visiveis.length === 0 && <ListEmpty>Nenhum registro em {MESES[mes - 1]} de {ano}.</ListEmpty>}

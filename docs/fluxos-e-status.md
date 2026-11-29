@@ -22,7 +22,7 @@ Convenção: **quem** faz a ação → efeitos (✉️ = notificação para a ou
 
 ## Admissão (kanban, `app/(app)/pessoas/admissao/etapas.ts`)
 
-Realizar entrevista → Enviar carta proposta → Encaminhar para exame → Registrar resultado do exame → Enviar para contabilidade → Aguardando contabilidade → Assinar contrato → **Finalizado**
+Realizar entrevista → Enviar carta proposta → Encaminhar para exame → Registrar resultado do exame → Enviar para contabilidade → Aguardando contabilidade → Contrato → **Finalizado**
 
 - A empresa escolhe quais etapas usa e cria etapas próprias (Configurações → Admissão). Algumas andam em par (exame + resultado; contabilidade + aguardando).
 - O card avança pelas **ações da ficha**. Arrastar para trás é livre; para frente, abre a ficha.

@@ -5,9 +5,10 @@ import { getViewerContext } from '@/lib/auth/viewer'
 import { getCompany } from '../../../empresa/queries'
 import { getEmployeeById } from '../../funcionarios/queries'
 import { getActiveCompanyBenefits } from '../../beneficios/queries'
-import { getClinicas } from '../../admissao/queries'
+import { getClinicas, getConfigAdmissao } from '../../admissao/queries'
 import { getAnotacoesRescisao, getConfigRescisao, getExamesRescisao, getRescisao } from '../queries'
 import { FichaRescisao } from './components/ficha-rescisao'
+import { getEmailsContabilidade } from '@/lib/contabilidade-email'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
 export const dynamic = 'force-dynamic'
@@ -32,7 +33,7 @@ export default async function FichaRescisaoPage({ params }: { params: Promise<{ 
   const rescisao = await getRescisao(companyId, id)
   if (!rescisao) redirect('/pessoas/rescisao')
 
-  const [config, anotacoes, exames, clinicas, ficha, company, benefits] = await Promise.all([
+  const [config, anotacoes, exames, clinicas, ficha, company, benefits, configAdmissao, emailsContabilidade] = await Promise.all([
     getConfigRescisao(companyId),
     getAnotacoesRescisao(companyId, [id]),
     getExamesRescisao(companyId, [id]),
@@ -40,6 +41,8 @@ export default async function FichaRescisaoPage({ params }: { params: Promise<{ 
     getEmployeeById(rescisao.employee_id, companyId),
     getCompany(companyId),
     getActiveCompanyBenefits(companyId),
+    getConfigAdmissao(companyId),
+    getEmailsContabilidade(createAdminClient(), companyId),
   ])
   if (!ficha) redirect('/pessoas/rescisao')
 
@@ -57,6 +60,8 @@ export default async function FichaRescisaoPage({ params }: { params: Promise<{ 
         anotacoes={anotacoes[id]}
         exames={exames[id]}
         clinicas={clinicas}
+        emailsContabilidade={emailsContabilidade}
+        guiaGeral={{ path: configAdmissao.exame_guia_path, nome: configAdmissao.exame_guia_nome }}
         ficha={ficha}
         company={company}
         benefits={benefits}

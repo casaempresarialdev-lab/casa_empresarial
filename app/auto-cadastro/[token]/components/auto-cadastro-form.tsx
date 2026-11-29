@@ -230,7 +230,7 @@ export function AutoCadastroForm({ enviar: enviarDados, onConcluido, semCartao, 
             {/* "*" antes do nome: em nomes longos, no fim ele era cortado */}
             <Input label="* CPF" inputMode="numeric" placeholder="000.000.000-00" error={errors.cpf?.message}
               {...register('cpf', { onChange: (e) => setValue('cpf', maskCpf(e.target.value)) })} />
-            <Input label="RG" error={errors.rg?.message} {...register('rg')} />
+            <Input label="Identidade" error={errors.rg?.message} {...register('rg')} />
             <Input label="* Data de nascimento" type="date" error={errors.nascimento?.message} {...register('nascimento')} />
             <Input label="* Telefone / WhatsApp" inputMode="tel" placeholder="(00) 00000-0000" error={errors.telefone?.message}
               {...register('telefone', { onChange: (e) => setValue('telefone', maskTelefone(e.target.value)) })} />

@@ -12,13 +12,15 @@ import { FileDropZone } from '@/components/ui/file-drop-zone'
 import { toast } from '@/lib/toast'
 import { ASO_MAX_BYTES, CONTRATO_MAX_BYTES, exameSchema, fmtDataHora, isoParaCampos, type ExameInput } from '@/lib/validations/admissao'
 import { addDays } from '../../../funcionarios/components/ficha/ficha-config'
-import { baixarFichaPdf } from '../../../funcionarios/components/ficha/baixar-ficha-pdf'
+import { baixarFichaPdf, gerarFichaPdf } from '../../../funcionarios/components/ficha/baixar-ficha-pdf'
+import { EnvioContabilidade, formularioEnvio } from '../../../admissao/[id]/components/contabilidade-admissao'
 import {
-  assinarTrctAction, encaminharExameRescisaoAction, getAsoRescisaoUrlAction, registrarAvisoPrevioAction,
+  assinarTrctAction, encaminharExameRescisaoAction, getAnexoExameRescisaoUrlAction, getAsoRescisaoUrlAction, registrarAvisoPrevioAction,
   registrarEnvioContabilidadeRescisaoAction, registrarRetornoContabilidadeRescisaoAction, registrarRetornoExameRescisaoAction,
 } from '../../actions'
 import { MODALIDADES_AVISO, diasAvisoPrevio } from '../../etapas'
 import type { Clinica, Exame } from '../../../admissao/queries'
+import { AnexosEnviados, CamposAnexosExame, formDataExame, guiaDaClinica } from '../../../admissao/[id]/components/anexos-exame'
 import type { Employee } from '../../../funcionarios/queries'
 import type { CompanyBenefit } from '../../../beneficios/queries'
 import type { Company } from '../../../../empresa/queries'
@@ -117,16 +119,19 @@ const STATUS_EXAME: Record<Exame['status'], { texto: string; fundo: string; cor:
   substituido: { texto: 'Substituído', fundo: '#F3F4F6', cor: '#6B7280' },
 }
 
-function FormExame({ clinicas, atual, enviando, aviso, onSalvar, onCancelar }: {
+function FormExame({ clinicas, guiaGeral, atual, enviando, aviso, onSalvar, onCancelar }: {
   clinicas: Clinica[]
+  guiaGeral: { path: string | null; nome: string | null }
   atual: Exame | null
   enviando: boolean
   aviso: string
-  onSalvar: (d: ExameInput) => void
+  onSalvar: (fd: FormData) => void
   onCancelar: () => void
 }) {
   const inicial = clinicas.find((c) => c.id === atual?.clinic_id) ?? (clinicas.length === 1 ? clinicas[0] : null)
-  const { register, handleSubmit, setValue, formState: { errors } } = useForm<ExameInput>({
+  const [enviarGuia, setEnviarGuia] = useState(true)
+  const [arquivos, setArquivos] = useState<File[]>([])
+  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<ExameInput>({
     resolver: zodResolver(exameSchema),
     defaultValues: {
       clinic_id: inicial?.id ?? '',
@@ -135,9 +140,11 @@ function FormExame({ clinicas, atual, enviando, aviso, onSalvar, onCancelar }: {
     },
   })
   const clinica = register('clinic_id')
+  const clinicId = watch('clinic_id')
+  const guia = guiaDaClinica(clinicas.find((c) => c.id === clinicId), guiaGeral)
 
   return (
-    <form onSubmit={handleSubmit(onSalvar)} noValidate className="flex flex-col gap-3 rounded-xl border p-4" style={{ borderColor: 'var(--color-card-border)', backgroundColor: '#FAFAFA' }}>
+    <form onSubmit={handleSubmit((d) => onSalvar(formDataExame(d, enviarGuia, arquivos)))} noValidate className="flex flex-col gap-3 rounded-xl border p-4" style={{ borderColor: 'var(--color-card-border)', backgroundColor: '#FAFAFA' }}>
       <Select
         label="Clínica *"
         placeholder="Selecionar..."
@@ -155,6 +162,7 @@ function FormExame({ clinicas, atual, enviando, aviso, onSalvar, onCancelar }: {
         <label htmlFor="rescisao-exame-orientacoes" className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>Orientações</label>
         <textarea id="rescisao-exame-orientacoes" rows={3} {...register('orientacoes')} className={areaTexto} style={estiloTexto} />
       </div>
+      <CamposAnexosExame guia={guia} enviarGuia={enviarGuia} onEnviarGuia={setEnviarGuia} arquivos={arquivos} onArquivos={setArquivos} clinicaEscolhida={!!clinicId} />
       <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{aviso}</p>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={onCancelar} disabled={enviando}>Cancelar</Button>
@@ -164,9 +172,10 @@ function FormExame({ clinicas, atual, enviando, aviso, onSalvar, onCancelar }: {
   )
 }
 
-export function ExameRescisao({ exames, clinicas, emailLigado, temEmail, naEtapa, companyId, rescisaoId }: {
+export function ExameRescisao({ exames, clinicas, guiaGeral, emailLigado, temEmail, naEtapa, companyId, rescisaoId }: {
   exames: Exame[]
   clinicas: Clinica[]
+  guiaGeral: { path: string | null; nome: string | null }
   emailLigado: boolean
   temEmail: boolean
   naEtapa: boolean
@@ -184,9 +193,15 @@ export function ExameRescisao({ exames, clinicas, emailLigado, temEmail, naEtapa
     window.open(r.url, '_blank', 'noopener')
   }
 
-  async function encaminhar(d: ExameInput) {
+  async function verAnexo(exameId: string, indice: number) {
+    const r = await getAnexoExameRescisaoUrlAction(companyId, exameId, indice)
+    if (!('url' in r) || !r.url) { toast.error(('error' in r && r.error) || 'Não foi possível abrir o documento.'); return }
+    window.open(r.url, '_blank', 'noopener')
+  }
+
+  async function encaminhar(fd: FormData) {
     setEnviando(true)
-    const r = await toast.promise(encaminharExameRescisaoAction(companyId, rescisaoId, d), {
+    const r = await toast.promise(encaminharExameRescisaoAction(companyId, rescisaoId, fd), {
       loading: 'Encaminhando…',
       success: (res) => {
         const avisado = 'email' in res && res.email === 'enviado' ? ' e avisado por e-mail' : ''
@@ -221,11 +236,12 @@ export function ExameRescisao({ exames, clinicas, emailLigado, temEmail, naEtapa
       {formAberto && (
         <FormExame
           clinicas={clinicas}
+          guiaGeral={guiaGeral}
           atual={atual}
           enviando={enviando}
           aviso={!emailLigado
             ? 'O envio de e-mail está desligado em Pessoas → Configurações → Rescisão: combine o exame por outro meio.'
-            : temEmail ? 'A pessoa recebe a clínica, a data e as orientações por e-mail, com a guia em anexo.' : 'A pessoa não tem e-mail cadastrado: combine o exame por outro meio.'}
+            : temEmail ? 'A pessoa recebe a clínica, a data e as orientações por e-mail, com os documentos escolhidos em anexo.' : 'A pessoa não tem e-mail cadastrado: combine o exame por outro meio.'}
           onSalvar={encaminhar}
           onCancelar={() => setFormAberto(false)}
         />
@@ -248,6 +264,7 @@ export function ExameRescisao({ exames, clinicas, emailLigado, temEmail, naEtapa
                 </p>
                 {e.resultado_observacoes && <p className="text-xs whitespace-pre-line" style={{ color: 'var(--color-text-secondary)' }}>Observações: {e.resultado_observacoes}</p>}
                 {e.orientacoes && <p className="text-xs whitespace-pre-line" style={{ color: 'var(--color-text-muted)' }}>{e.orientacoes}</p>}
+                <AnexosEnviados exame={e} onAbrir={(i) => verAnexo(e.id, i)} />
                 <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Encaminhado em {fmtDataHora(e.created_at)}{e.email_enviado ? ' · avisado por e-mail' : ''}</p>
               </li>
             )
@@ -315,8 +332,10 @@ export function RetornoExame({ companyId, rescisaoId, temEncaminhamento }: { com
 
 // ── Contabilidade ────────────────────────────────────────────────────────────
 
-export function ContabilidadeRescisao({ etapa, ficha, company, benefits, fotoUrl, enviadaEm, enviadaPor, retornoEm, companyId, rescisaoId }: {
+export function ContabilidadeRescisao({ etapa, ficha, company, benefits, fotoUrl, enviadaEm, enviadaPor, retornoEm, companyId, rescisaoId, emailsContabilidade }: {
   etapa: 'envio' | 'aguardando' | 'concluida'
+  /** E-mails usados no último envio */
+  emailsContabilidade: string
   ficha: Employee
   company: Company | null
   benefits: CompanyBenefit[]
@@ -337,15 +356,32 @@ export function ContabilidadeRescisao({ etapa, ficha, company, benefits, fotoUrl
     setGerando(false)
   }
 
-  async function registrar(acao: 'envio' | 'retorno') {
+  async function enviar(emails: string | null) {
     setEnviando(true)
-    const r = acao === 'envio'
-      ? await toast.promise(registrarEnvioContabilidadeRescisaoAction(companyId, rescisaoId), {
-        loading: 'Registrando o envio…', success: 'Envio registrado. Seguiu para "Aguardando contabilidade".', error: 'Não foi possível registrar.',
-      })
-      : await toast.promise(registrarRetornoContabilidadeRescisaoAction(companyId, rescisaoId), {
-        loading: 'Registrando o retorno…', success: aposEtapa('Retorno registrado.'), error: 'Não foi possível registrar.',
-      })
+    let fd: FormData | undefined
+    if (emails !== null) {
+      try {
+        fd = await formularioEnvio(emails, await gerarFichaPdf({ employee: ficha, company, benefits, fotoUrl }))
+      } catch {
+        setEnviando(false)
+        toast.error('Não foi possível gerar o PDF da ficha.')
+        return
+      }
+    }
+    const r = await toast.promise(registrarEnvioContabilidadeRescisaoAction(companyId, rescisaoId, fd), {
+      loading: fd ? 'Enviando o e-mail com a ficha e os dados…' : 'Registrando o envio…',
+      success: (res) => `${'porEmail' in res && res.porEmail ? 'E-mail enviado à contabilidade.' : 'Envio registrado.'} Seguiu para "Aguardando contabilidade".`,
+      error: 'Não foi possível enviar.',
+    })
+    setEnviando(false)
+    if (!('error' in r)) router.refresh()
+  }
+
+  async function registrarRetorno() {
+    setEnviando(true)
+    const r = await toast.promise(registrarRetornoContabilidadeRescisaoAction(companyId, rescisaoId), {
+      loading: 'Registrando o retorno…', success: aposEtapa('Retorno registrado.'), error: 'Não foi possível registrar.',
+    })
     setEnviando(false)
     if (!('error' in r)) router.refresh()
   }
@@ -354,7 +390,7 @@ export function ContabilidadeRescisao({ etapa, ficha, company, benefits, fotoUrl
     <div className="flex flex-col gap-4">
       {etapa === 'envio' && (
         <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-          Envie para a contabilidade a ficha do funcionário e os dados da rescisão (tipo, aviso prévio e último dia, ao lado na linha do tempo). Depois, registre o envio aqui.
+          Vão por e-mail para a contabilidade a ficha do funcionário em PDF, os dados da rescisão (tipo, aviso prévio e último dia) e o ASO demissional, se houver. Se preferir, baixe a ficha e envie por outro meio.
         </p>
       )}
       {enviadaEm && (
@@ -365,12 +401,9 @@ export function ContabilidadeRescisao({ etapa, ficha, company, benefits, fotoUrl
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={baixarFicha} loading={gerando}>Baixar ficha em PDF</Button>
       </div>
-      {etapa !== 'concluida' && (
-        <Rodape>
-          {etapa === 'envio'
-            ? <Button type="button" onClick={() => registrar('envio')} loading={enviando}>Registrar envio</Button>
-            : <Button type="button" onClick={() => registrar('retorno')} loading={enviando}>Registrar retorno da contabilidade</Button>}
-        </Rodape>
+      {etapa === 'envio' && <EnvioContabilidade emailsIniciais={emailsContabilidade} enviando={enviando} onEnviar={enviar} />}
+      {etapa === 'aguardando' && (
+        <Rodape><Button type="button" onClick={registrarRetorno} loading={enviando}>Registrar retorno da contabilidade</Button></Rodape>
       )}
     </div>
   )

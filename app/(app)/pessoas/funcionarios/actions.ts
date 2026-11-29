@@ -127,7 +127,6 @@ function parseEmployeeFields(formData: FormData) {
     departamento: (formData.get('departamento') as string) || null,
     local_trabalho: (formData.get('local_trabalho') as string) || null,
     salario: dec(formData, 'salario'),
-    plano_saude: formData.get('plano_saude') === 'true',
     status,
     // Fora do fluxo de admissão: fica na etapa final, para aparecer na Equipe
     ...(status !== 'admissao' && { admission_stage: ETAPA_FINAL }),
@@ -138,7 +137,6 @@ function parseEmployeeFields(formData: FormData) {
     vcto_ferias,
     conceder_ferias_ate,
     exame_periodico: (formData.get('exame_periodico') as string) || null,
-    status_contrato: (formData.get('status_contrato') as string) || null,
     tipo_contrato: (formData.get('tipo_contrato') as string) || null,
     pis_pasep: (formData.get('pis_pasep') as string) || null,
     matricula: (formData.get('matricula') as string) || null,
@@ -458,6 +456,16 @@ export async function grantSystemAccessAction(employeeId: string, companyId: str
   // Já tem conta: entra direto como colaborador e o cadastro do funcionário passa a ser dela
   const existingUserId = await findUserIdByEmail(admin, normalizedEmail)
   if (existingUserId) {
+    // A conta já faz parte da empresa: só liga a ficha a ela (os perfis de acesso dela continuam os mesmos)
+    const { data: membro } = await admin.from('company_members').select('id').eq('company_id', companyId).eq('profile_id', existingUserId).eq('status', 'active').maybeSingle()
+    if (membro) {
+      const { data: outra } = await admin.from('employees').select('nome').eq('company_id', companyId).eq('profile_id', existingUserId).neq('id', employeeId).maybeSingle()
+      if (outra) return { error: `A conta de ${normalizedEmail} já está ligada à ficha de ${outra.nome}.` }
+      const { error } = await admin.from('employees').update({ profile_id: existingUserId }).eq('id', employeeId)
+      if (error) return { error: error.message }
+      revalidatePath(`/pessoas/funcionarios/${employeeId}`)
+      return { success: true as const, notice: `${normalizedEmail} já tinha acesso à empresa: a ficha foi ligada a essa conta.` }
+    }
     const r = await adicionarContaExistente(admin, {
       companyId, profileId: existingUserId, email: normalizedEmail, role: 'colaborador', employeeId, appUrl,
     })

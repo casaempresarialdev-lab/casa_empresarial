@@ -4,15 +4,18 @@ import { deriveThemeColors, textoSobreMarca } from '@/lib/theme'
 
 // Exportações do quadro de folgas. O PDF fica em components/quadro-escala-pdf.tsx; a planilha, aqui.
 
-export type CelulaExport = { dia: DayResult; tipo: DayResult['tipo']; foraDaEscala: boolean }
+export type CelulaExport = { dia: DayResult; tipo: DayResult['tipo']; foraDaEscala: boolean; /** Férias aprovadas no dia */ ferias?: boolean }
 export type LinhaExport = {
   nome: string
   cargo: string | null
   /** Nome da escala (6x1, 7x7...): as linhas chegam ordenadas por ele */
   grupo: string
+  /** Nome da escala (12x36, Folga Sáb, Dom...), independente do agrupamento */
+  nomeEscala?: string
   /** Horário e validade */
   escala: string
-  folgas: number
+  /** Dias trabalhados no período */
+  trabalhados: number
   celulas: CelulaExport[]
 }
 export type QuadroExport = {
@@ -30,7 +33,7 @@ export const SEMANA_CURTA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const SEMANA_LONGA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 
 // Feriados usam variações da cor da empresa (coresPlanilha / coresPdf)
-export const CORES_ESCALA = { domingo: '#F7F7F7', foraFundo: '#FEF3C7', foraTexto: '#B45309' }
+export const CORES_ESCALA = { domingo: '#F7F7F7', foraFundo: '#FEF3C7', foraTexto: '#B45309', ferias: '#1E8449' }
 
 export const diaDaSemana = (data: string) => new Date(`${data}T00:00:00`).getDay()
 export const fmtDia = (data: string) => `${data.slice(8)}/${data.slice(5, 7)}`
@@ -38,6 +41,7 @@ export const hhmm = (t: string | null | undefined) => t?.slice(0, 5) ?? ''
 
 /** O que aparece na célula do dia, igual nos dois arquivos */
 export function textoCelula(c: CelulaExport): string {
+  if (c.ferias) return 'Fe'
   if (c.tipo === 'sem_regra') return '—'
   if (c.tipo === 'folga') return 'F'
   return c.foraDaEscala ? 'T' : '·'
@@ -140,7 +144,7 @@ function folhaQuadro(wb: Workbook, q: QuadroExport, logo: LogoPlanilha | null) {
   ws.getColumn(1).width = 32
   ws.getColumn(2).width = 26
   q.colunas.forEach((_, i) => { ws.getColumn(i + 3).width = 5.5 })
-  ws.getColumn(colFolgas).width = 9
+  ws.getColumn(colFolgas).width = 12
 
   // Títulos
   const HEADER = 4
@@ -151,10 +155,11 @@ function folhaQuadro(wb: Workbook, q: QuadroExport, logo: LogoPlanilha | null) {
     const c = ws.getCell(HEADER, i + 3)
     c.value = `${SEMANA_CURTA[diaDaSemana(d.date)]}\n${d.date.slice(8)}`
     if (d.feriado_nome) c.note = d.feriado_nome
-    if (d.feriado) cabecalho(c, cores.forte, cores.textoForte)
+    // Domingo e feriado com o cabeçalho destacado (tom mais forte da cor da empresa)
+    if (d.feriado || d.domingo) cabecalho(c, cores.forte, cores.textoForte)
     else cabecalho(c, cores.marca, cores.textoMarca)
   })
-  ws.getCell(HEADER, colFolgas).value = 'Folgas'
+  ws.getCell(HEADER, colFolgas).value = 'Dias trabalhados'
   for (const col of [1, 2, colFolgas]) cabecalho(ws.getCell(HEADER, col), cores.marca, cores.textoMarca)
   ws.getCell(HEADER, 1).alignment = { horizontal: 'left', vertical: 'middle' }
   ws.getCell(HEADER, 2).alignment = { horizontal: 'left', vertical: 'middle' }
@@ -162,7 +167,7 @@ function folhaQuadro(wb: Workbook, q: QuadroExport, logo: LogoPlanilha | null) {
   // Pessoas
   let r = HEADER
   q.linhas.forEach((l, n) => {
-    if (l.grupo !== q.linhas[n - 1]?.grupo) {
+    if (l.grupo && l.grupo !== q.linhas[n - 1]?.grupo) {
       r++
       ws.mergeCells(r, 1, r, total)
       const grupo = ws.getCell(r, 1)
@@ -192,7 +197,10 @@ function folhaQuadro(wb: Workbook, q: QuadroExport, logo: LogoPlanilha | null) {
       cel.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
       cel.border = BORDA
       cel.font = { name: 'Calibri', size: 10, bold: c.tipo === 'folga' || c.foraDaEscala, color: { argb: 'FF4B5563' } }
-      if (c.foraDaEscala) {
+      if (c.ferias) {
+        cel.fill = preencher(CORES_ESCALA.ferias)
+        cel.font = { ...cel.font, bold: true, color: { argb: 'FFFFFFFF' } }
+      } else if (c.foraDaEscala) {
         cel.fill = preencher(CORES_ESCALA.foraFundo)
         cel.font = { ...cel.font, color: { argb: argb(CORES_ESCALA.foraTexto) } }
       } else if (c.tipo === 'folga') {
@@ -203,7 +211,7 @@ function folhaQuadro(wb: Workbook, q: QuadroExport, logo: LogoPlanilha | null) {
     })
 
     const folgas = ws.getCell(r, colFolgas)
-    folgas.value = l.folgas
+    folgas.value = l.trabalhados
     folgas.font = { name: 'Calibri', size: 10, bold: true }
     folgas.alignment = { horizontal: 'center', vertical: 'middle' }
     folgas.border = BORDA
@@ -275,7 +283,7 @@ function folhaDias(wb: Workbook, q: QuadroExport, logo: LogoPlanilha | null) {
   })
 
   const dias = q.linhas
-    .flatMap((l) => l.celulas.filter((c) => c.tipo === 'trabalho').map((c) => ({ l, c })))
+    .flatMap((l) => l.celulas.filter((c) => c.tipo === 'trabalho' && !c.ferias).map((c) => ({ l, c })))
     .sort((a, b) => a.c.dia.date.localeCompare(b.c.dia.date) || a.l.nome.localeCompare(b.l.nome))
 
   dias.forEach(({ l, c }, n) => {
@@ -283,7 +291,7 @@ function folhaDias(wb: Workbook, q: QuadroExport, logo: LogoPlanilha | null) {
     const [ano, mes, dia] = d.date.split('-')
     const almoco = d.hora_almoco_inicio && d.hora_almoco_fim ? `${hhmm(d.hora_almoco_inicio)}–${hhmm(d.hora_almoco_fim)}` : ''
     const r = HEADER + 1 + n
-    const valores = [l.nome, l.cargo ?? '', `${dia}/${mes}/${ano}`, SEMANA_LONGA[diaDaSemana(d.date)], hhmm(d.hora_entrada), almoco, hhmm(d.hora_saida), d.feriado ? d.feriado_nome ?? 'Sim' : '', l.grupo, c.foraDaEscala ? 'Fora da escala' : 'Na escala']
+    const valores = [l.nome, l.cargo ?? '', `${dia}/${mes}/${ano}`, SEMANA_LONGA[diaDaSemana(d.date)], hhmm(d.hora_entrada), almoco, hhmm(d.hora_saida), d.feriado ? d.feriado_nome ?? 'Sim' : '', l.nomeEscala ?? l.grupo, c.foraDaEscala ? 'Fora da escala' : 'Na escala']
     valores.forEach((v, i) => {
       const cel = ws.getCell(r, i + 1)
       cel.value = v

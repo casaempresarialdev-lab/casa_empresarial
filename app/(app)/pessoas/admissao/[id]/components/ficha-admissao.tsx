@@ -31,7 +31,7 @@ import { ListaEntrevistas } from '../../components/historico-admissao'
 import { TimelineAdmissao } from './timeline-admissao'
 import { ExameAdmissao, quandoExame } from './exame-admissao'
 import { ResultadoExame } from './resultado-exame'
-import { ContabilidadeAdmissao, ContratoAdmissao } from './contabilidade-admissao'
+import { ContabilidadeAdmissao, ContratoAdmissao, ContratoConcluido } from './contabilidade-admissao'
 import type { Employee } from '../../../funcionarios/queries'
 import type { CompanyBenefit } from '../../../beneficios/queries'
 import type { CargoOpcao } from '../../../../empresa/estrutura/tipos'
@@ -120,11 +120,13 @@ interface Props {
   companyId: string
   /** Dependentes já cadastrados (preenchimento pelo painel) */
   dependentes: DependenteInicial[]
+  /** E-mails da contabilidade usados no último envio */
+  emailsContabilidade: string
 }
 
 // Ficha de admissão. À esquerda, as etapas em sanfona: só aparecem a atual e as que já têm dados.
 // À direita, as anotações e os eventos do processo em uma linha do tempo.
-export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuarioId, token, carta, config, clinicas, exames, fichaCompleta, company, benefits, cargos, empresa, companyId, dependentes }: Props) {
+export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuarioId, token, carta, config, clinicas, exames, fichaCompleta, company, benefits, cargos, empresa, companyId, dependentes, emailsContabilidade }: Props) {
   const router = useRouter()
   const [gerando, setGerando] = useState(false)
   const [link, setLink] = useState<string | null>(null)
@@ -153,6 +155,8 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
   const naContabilidade = atual === ETAPA_CONTABILIDADE
   const aguardandoContabilidade = atual === ETAPA_AGUARDAR_CONTABILIDADE
   const naAssinatura = atual === ETAPA_CONTRATO
+  // Concluída: a ficha fica para consulta (e anotações), sem as ações do processo
+  const finalizada = atual === ETAPA_FINAL
   const idxContabilidade = indiceEtapa(etapas, ETAPA_CONTABILIDADE)
   const cartaAceita = carta?.status === 'aceita'
 
@@ -344,20 +348,25 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
                 {emEspera && (
                   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full" style={{ backgroundColor: '#FEF3C7', color: '#B45309' }}>Em espera</span>
                 )}
+                {finalizada && (
+                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full" style={{ backgroundColor: '#DCFCE7', color: '#15803D' }}>
+                    {emp.admissao_finalizada_em ? `Admissão concluída em ${fmtDataHora(emp.admissao_finalizada_em).split(' às ')[0]}` : 'Admissão concluída'}
+                  </span>
+                )}
               </div>
               <p className="text-sm mt-0.5 break-words" style={{ color: 'var(--color-text-muted)' }}>{dados.join(' · ')}</p>
             </div>
             {naFaseDosDados && (
               <Button type="button" variant="secondary" onClick={() => router.push(`/pessoas/funcionarios/${emp.id}`)}>Dados cadastrais</Button>
             )}
-            {/* Decisões que valem em qualquer etapa */}
-            <div className="basis-full flex flex-wrap items-center gap-2 border-t pt-3" style={{ borderColor: 'var(--color-card-border)' }}>
+            {/* Decisões que valem em qualquer etapa (não na admissão concluída) */}
+            {!finalizada && <div className="basis-full flex flex-wrap items-center gap-2 border-t pt-3" style={{ borderColor: 'var(--color-card-border)' }}>
               <Button type="button" variant="ghost" size="sm" onClick={() => setReprovando(true)} disabled={processando || reprovando} style={{ color: '#B91C1C' }}>Reprovar candidato</Button>
               {/* "Deixar em espera" não existe mais; quem ficou em espera antes ainda pode ser retomado */}
               {emEspera && (
                 <Button type="button" variant="secondary" size="sm" onClick={alternarEspera} disabled={processando}>Retomar</Button>
               )}
-            </div>
+            </div>}
             {formReprovacao}
           </div>
 
@@ -413,7 +422,9 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
           {/* Preenchimento dos dados: depois do aceite */}
           {naFaseDosDados && (
             <Accordion titulo="Preenchimento dos dados" resumo={resumoDados} aberto={estaAberta('dados')} onAlternar={() => alternar('dados')}>
-              {dadosOk ? (
+              {finalizada && !dadosOk ? (
+                <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Para consultar ou alterar os dados, use &quot;Dados cadastrais&quot;.</p>
+              ) : dadosOk ? (
                 <p className="text-sm" style={{ color: '#15803D' }}>
                   {situacao === 'done' ? `Dados preenchidos pelo candidato em ${fmtDate(token!.used_at)}.` : 'Dados preenchidos.'} Para alterar, use &quot;Dados cadastrais&quot;.
                 </p>
@@ -521,6 +532,7 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
                 fotoUrl={fotoUrl}
                 etapa={naContabilidade ? 'envio' : aguardandoContabilidade ? 'aguardando' : 'concluida'}
                 companyId={companyId}
+                emailsContabilidade={emailsContabilidade}
               />
             </Accordion>
           )}
@@ -534,12 +546,19 @@ export function FichaAdmissao({ emp, fotoUrl, historico, entrevistadores, usuari
                 proxima={labelEtapa(etapas, proximaEtapa(etapas, atual))}
                 ultima={proximaEtapa(etapas, atual) === ETAPA_FINAL}
                 dataSugerida={fichaCompleta.data_admissao ?? carta?.data_inicio ?? null}
+                finalizacao={{ tipoContrato: fichaCompleta.tipo_contrato, email: fichaCompleta.email }}
               />
             </Accordion>
           )}
 
+          {finalizada && (
+            <Accordion titulo="Contrato" resumo={fichaCompleta.doc_contrato_path ? 'Contrato anexado' : 'Sem contrato anexado'} aberto={estaAberta('contrato')} onAlternar={() => alternar('contrato')}>
+              <ContratoConcluido employee={fichaCompleta} />
+            </Accordion>
+          )}
+
           {naAssinatura && (
-            <Accordion titulo="Assinar contrato" selo={seloAtual} aberto={estaAberta('contrato')} onAlternar={() => alternar('contrato')}>
+            <Accordion titulo="Contrato" selo={seloAtual} aberto={estaAberta('contrato')} onAlternar={() => alternar('contrato')}>
               <ContratoAdmissao employee={fichaCompleta} dataInicio={carta?.data_inicio ?? null} companyId={companyId} onFinalizado={() => router.refresh()} />
             </Accordion>
           )}

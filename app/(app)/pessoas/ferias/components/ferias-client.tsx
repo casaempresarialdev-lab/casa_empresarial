@@ -11,6 +11,7 @@ import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-
 import { Tabs } from '@/components/ui/form-steps'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import { Modal } from '@/components/ui/modal'
+import { Icon } from '@/components/ui/icon'
 import { somarDias } from '@/lib/escala/periodo'
 import { ROTULO_SITUACAO, ROTULO_STATUS, calcularPeriodos, fimDasFerias, fmt, type ConfigFerias } from '@/lib/ferias/regras'
 import { toast } from '@/lib/toast'

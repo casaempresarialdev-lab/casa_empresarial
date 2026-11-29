@@ -11,7 +11,8 @@ import { Resend } from 'resend'
 /** Anexo: nome do arquivo e conteúdo */
 export type Anexo = { filename: string; content: Buffer }
 
-type Email = { to: string; subject: string; html: string; text: string; attachments?: Anexo[] }
+/** to: um endereço ou vários (todos recebem o mesmo e-mail) */
+type Email = { to: string | string[]; subject: string; html: string; text: string; attachments?: Anexo[] }
 
 /** Resultado real do envio, para a tela dizer exatamente o que aconteceu */
 export type SendResult =
@@ -34,7 +35,7 @@ async function viaSmtp({ to, subject, html, text, attachments }: Email): Promise
   try {
     const info = await transporter.sendMail({ from: remetente(), to, subject, html, text, attachments })
     // O servidor recusou o destinatário: não foi enviado
-    if (info.rejected?.length) return { status: 'falhou', error: `O servidor de e-mail recusou o destinatário ${to}.` }
+    if (info.rejected?.length) return { status: 'falhou', error: `O servidor de e-mail recusou o destinatário ${info.rejected.map(String).join(', ')}.` }
     return { status: 'enviado', id: info.messageId }
   } catch (err) {
     console.error('[e-mail] falha no SMTP:', err)
@@ -67,7 +68,7 @@ export async function sendEmail(email: Email): Promise<SendResult> {
   if (process.env.RESEND_API_KEY) return viaResend(email)
 
   if (process.env.NODE_ENV !== 'production') {
-    console.info(`\n[e-mail NÃO enviado: nenhum provedor configurado]\nPara: ${email.to}\nAssunto: ${email.subject}${email.attachments?.length ? `\nAnexos: ${email.attachments.map((a) => a.filename).join(', ')}` : ''}\n${email.text}\n`)
+    console.info(`\n[e-mail NÃO enviado: nenhum provedor configurado]\nPara: ${[email.to].flat().join(', ')}\nAssunto: ${email.subject}${email.attachments?.length ? `\nAnexos: ${email.attachments.map((a) => a.filename).join(', ')}` : ''}\n${email.text}\n`)
   }
   return { status: 'nao_configurado' }
 }

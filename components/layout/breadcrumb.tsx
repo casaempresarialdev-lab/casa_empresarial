@@ -32,7 +32,7 @@ const ROUTE_LABELS: Record<string, string> = {
   'pedidos-venda': 'Pedidos de Venda',
   'frente-de-caixa': 'Frente de Caixa',
   pessoas: 'Pessoas',
-  funcionarios: 'Funcionários',
+  funcionarios: 'Equipe',
   organograma: 'Organograma',
   admissao: 'Admissão',
   rescisao: 'Rescisão',

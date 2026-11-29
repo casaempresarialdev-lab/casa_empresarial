@@ -4,7 +4,10 @@ import { revalidatePath } from 'next/cache'
 import { requireGestor } from '@/lib/auth/gestor'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { avisarExame } from '@/lib/admissao-email'
+import { anexosDoEmail, colunasAnexos, conferirAnexos, lerEncaminhamento, removerAnexos, resumoAnexos, subirAnexos } from '@/lib/exame-encaminhamento'
 import { anotarRescisao, seguirEtapaRescisao, type Autor } from '@/lib/rescisao-fluxo'
+import { documentosDoFuncionario, enviarParaContabilidade, erroEnvio, fichaDoFormulario, lembrarEmails, lerEmails } from '@/lib/contabilidade-email'
+import { getEmailBranding } from '@/lib/email-template'
 import { ASO_MAX_BYTES, CONTRATO_MAX_BYTES, GUIA_TIPOS, entrevistaParaIso, exameSchema, fmtDataHora } from '@/lib/validations/admissao'
 import { avisoPrevioSchema, iniciarRescisaoSchema, retornoExameSchema } from '@/lib/validations/rescisao'
 import { getConfigAdmissao } from '../admissao/queries'
@@ -196,15 +199,8 @@ export async function registrarAvisoPrevioAction(companyId: string, id: string, 
 
 // ── Exame demissional ────────────────────────────────────────────────────────
 
-async function baixarGuia(admin: Admin, path: string | null, nome: string | null) {
-  if (!path) return null
-  const { data, error } = await admin.storage.from('documentos').download(path)
-  if (error || !data) { console.error('[rescisão] guia indisponível:', error?.message); return null }
-  return { filename: nome || `guia-de-encaminhamento.${path.split('.').pop()}`, content: Buffer.from(await data.arrayBuffer()) }
-}
-
-/** Encaminha para o exame demissional (clínicas da admissão); encaminhado, segue para o retorno */
-export async function encaminharExameRescisaoAction(companyId: string, id: string, data: unknown) {
+/** Encaminha para o exame demissional (clínicas da admissão), com a guia padrão se marcada e os documentos anexados; encaminhado, segue para o retorno */
+export async function encaminharExameRescisaoAction(companyId: string, id: string, formData: FormData) {
   const negado = await semAcesso('pessoas.rescisao', companyId)
   if (negado) return negado
 
@@ -212,9 +208,12 @@ export async function encaminharExameRescisaoAction(companyId: string, id: strin
   if ('error' in auth) return { error: auth.error }
   const { admin, user } = auth
 
-  const parsed = exameSchema.safeParse(data)
+  const enc = lerEncaminhamento(formData)
+  const parsed = exameSchema.safeParse(enc.dados)
   if (!parsed.success) return { error: parsed.error.issues[0].message }
   const d = parsed.data
+  const erroAnexos = conferirAnexos(enc.arquivos)
+  if (erroAnexos) return { error: erroAnexos }
   const dataHora = d.data ? entrevistaParaIso(d.data, d.hora) : null
   if (dataHora && (Number.isNaN(Date.parse(dataHora)) || Date.parse(dataHora) <= Date.now())) return { error: 'Escolha uma data e hora futuras.' }
 
@@ -230,8 +229,14 @@ export async function encaminharExameRescisaoAction(companyId: string, id: strin
     .maybeSingle()
   if (!clinica) return { error: 'Escolha uma das clínicas cadastradas.' }
 
+  const geral = await getConfigAdmissao(companyId)
+  const enviarGuia = enc.enviarGuia && !!(clinica.guia_path || geral.exame_guia_path)
+  const subida = await subirAnexos(admin, { companyId, employeeId: r.employeeId, arquivos: enc.arquivos })
+  if ('error' in subida) return { error: subida.error }
+  const { anexos } = subida
+
   const { error: errAnterior } = await admin.from('termination_exams').update({ status: 'substituido' }).eq('termination_id', id).eq('status', 'encaminhado')
-  if (errAnterior) return { error: errAnterior.message }
+  if (errAnterior) { await removerAnexos(admin, anexos); return { error: errAnterior.message } }
 
   const orientacoes = d.orientacoes || null
   const { data: exame, error } = await admin
@@ -246,10 +251,14 @@ export async function encaminharExameRescisaoAction(companyId: string, id: strin
       data_hora: dataHora,
       orientacoes,
       created_by: user.id,
+      ...colunasAnexos(enviarGuia, anexos),
     })
     .select('id')
     .single()
-  if (error || !exame) return { error: error?.message ?? 'Não foi possível registrar o encaminhamento.' }
+  if (error || !exame) {
+    await removerAnexos(admin, anexos)
+    return { error: error?.message ?? 'Não foi possível registrar o encaminhamento.' }
+  }
 
   // E-mail com o texto da rescisão e a guia da clínica (ou a geral da admissão); falha não desfaz o encaminhamento
   const config = await getConfigRescisao(companyId)
@@ -257,10 +266,12 @@ export async function encaminharExameRescisaoAction(companyId: string, id: strin
   if (config.exame_notificar) {
     if (!r.email) email = 'sem_email'
     else {
-      const geral = await getConfigAdmissao(companyId)
-      const guia = clinica.guia_path
-        ? await baixarGuia(admin, clinica.guia_path as string, clinica.guia_nome as string | null)
-        : await baixarGuia(admin, geral.exame_guia_path, geral.exame_guia_nome)
+      const anexosEmail = await anexosDoEmail(admin, {
+        enviarGuia,
+        guiaClinica: { path: clinica.guia_path as string | null, nome: clinica.guia_nome as string | null },
+        guiaGeral: { path: geral.exame_guia_path, nome: geral.exame_guia_nome },
+        anexos,
+      })
       const envio = await avisarExame({
         companyId,
         assunto: config.exame_assunto,
@@ -272,7 +283,7 @@ export async function encaminharExameRescisaoAction(companyId: string, id: strin
         clinica: { nome: clinica.nome as string, endereco: clinica.endereco as string | null, telefone: clinica.telefone as string | null },
         dataHora,
         orientacoes,
-        guia,
+        anexos: anexosEmail,
       })
       email = envio.status === 'enviado' ? 'enviado' : 'falhou'
       if (email === 'enviado') await admin.from('termination_exams').update({ email_enviado: true }).eq('id', exame.id)
@@ -287,7 +298,7 @@ export async function encaminharExameRescisaoAction(companyId: string, id: strin
   const quando = dataHora ? `para ${fmtDataHora(dataHora)}` : 'por ordem de chegada'
   await anotarRescisao(admin, {
     companyId, rescisaoId: id, autor: await autorDe(admin, user.id),
-    texto: `${reencaminhando ? 'Reencaminhado' : 'Encaminhado'} para exame demissional na ${clinica.nome}, ${quando}.${email === 'enviado' ? ' Avisado por e-mail.' : ''}`,
+    texto: `${reencaminhando ? 'Reencaminhado' : 'Encaminhado'} para exame demissional na ${clinica.nome}, ${quando}.${resumoAnexos(enviarGuia, anexos)}${email === 'enviado' ? ' Avisado por e-mail.' : ''}`,
   })
   revalidar(id)
   return { success: true as const, email, reencaminhando }
@@ -365,9 +376,28 @@ export async function getAsoRescisaoUrlAction(companyId: string, exameId: string
   return { url: url.signedUrl }
 }
 
+/** Abre um documento anexado ao encaminhamento para o exame demissional */
+export async function getAnexoExameRescisaoUrlAction(companyId: string, exameId: string, indice: number) {
+  const negado = await semAcesso('pessoas.rescisao', companyId)
+  if (negado) return negado
+
+  const auth = await requireGestor(companyId)
+  if ('error' in auth) return { error: auth.error }
+  const { data } = await auth.admin.from('termination_exams').select('*').eq('id', exameId).eq('company_id', companyId).maybeSingle()
+  const path = (data?.anexos as { path: string }[] | undefined)?.[indice]?.path
+  if (!path) return { error: 'Arquivo não encontrado.' }
+  const { data: url } = await auth.admin.storage.from('documentos').createSignedUrl(path, 300)
+  if (!url) return { error: 'Não foi possível abrir o documento.' }
+  return { url: url.signedUrl }
+}
+
 // ── Contabilidade ────────────────────────────────────────────────────────────
 
-export async function registrarEnvioContabilidadeRescisaoAction(companyId: string, id: string) {
+/**
+ * Envio à contabilidade. Com e-mails (formData "emails" e a ficha em PDF "ficha"), o sistema manda a ficha,
+ * os dados do desligamento e o ASO demissional, e lembra os e-mails; sem formData, só registra (outro meio).
+ */
+export async function registrarEnvioContabilidadeRescisaoAction(companyId: string, id: string, formData?: FormData) {
   const negado = await semAcesso('pessoas.rescisao', companyId)
   if (negado) return negado
 
@@ -379,15 +409,57 @@ export async function registrarEnvioContabilidadeRescisaoAction(companyId: strin
   if (!r) return { error: FORA }
   if (r.etapa !== R_CONTABILIDADE) return { error: 'Esta rescisão não está na etapa de envio para a contabilidade.' }
 
+  let porEmail: string[] | null = null
+  if (formData) {
+    const lidos = lerEmails(String(formData.get('emails') ?? ''))
+    if ('error' in lidos) return { error: lidos.error }
+    const ficha = await fichaDoFormulario(formData, r.nome)
+    if ('error' in ficha) return { error: ficha.error }
+    const { data: t } = await admin
+      .from('employee_terminations')
+      .select('tipo, motivo, aviso_modalidade, aviso_comunicacao, aviso_dias, ultimo_dia')
+      .eq('id', id).maybeSingle()
+    const docs = await documentosDoFuncionario(admin, { employeeId: r.employeeId, chaves: ['exame_demissional'] })
+    const empresa = await getEmailBranding(companyId)
+    const fmt = (d: unknown) => (typeof d === 'string' && d ? fmtData(d) : '—')
+    const envio = await enviarParaContabilidade({
+      companyId,
+      emails: lidos.emails,
+      assunto: `Rescisão: ${r.nome} | ${empresa.nome}`,
+      paragrafos: [
+        'Olá.',
+        `Seguem os dados para a rescisão de ${r.nome}${r.cargo ? `, ${r.cargo}` : ''}.`,
+        ...(docs.faltando.length ? [`Não foi possível anexar: ${docs.faltando.join(', ')}.`] : []),
+      ],
+      dados: [
+        ['Tipo de desligamento', tipoDesligamentoLabel(t?.tipo as string | null)],
+        ...(t?.motivo ? [['Motivo', String(t.motivo)] as [string, string]] : []),
+        ...(r.pj ? [] : [
+          ['Aviso prévio', modalidadeAvisoLabel(t?.aviso_modalidade as string | null)] as [string, string],
+          ['Comunicação do aviso', fmt(t?.aviso_comunicacao)] as [string, string],
+          ['Dias de aviso', t?.aviso_dias != null ? String(t.aviso_dias) : '—'] as [string, string],
+        ]),
+        ['Último dia de trabalho', fmt(t?.ultimo_dia)],
+      ],
+      anexos: [ficha, ...docs.anexos],
+    })
+    if (envio.status !== 'enviado') return { error: erroEnvio(envio) }
+    await lembrarEmails(admin, companyId, lidos.emails)
+    porEmail = lidos.emails
+  }
+
   const autor = await autorDe(admin, user.id)
   const { error } = await admin
     .from('employee_terminations')
     .update({ etapa: R_AGUARDAR_CONTABILIDADE, contabilidade_enviada_em: new Date().toISOString(), contabilidade_enviada_por: autor.nome, contabilidade_retorno_em: null, updated_at: new Date().toISOString() })
     .eq('id', id)
   if (error) return { error: error.message }
-  await anotarRescisao(admin, { companyId, rescisaoId: id, autor, texto: 'Dados enviados à contabilidade.' })
+  await anotarRescisao(admin, {
+    companyId, rescisaoId: id, autor,
+    texto: porEmail ? `Ficha e dados enviados por e-mail à contabilidade (${porEmail.join(', ')}).` : 'Dados enviados à contabilidade (por outro meio).',
+  })
   revalidar(id)
-  return { success: true as const }
+  return { success: true as const, porEmail: !!porEmail }
 }
 
 export async function registrarRetornoContabilidadeRescisaoAction(companyId: string, id: string) {

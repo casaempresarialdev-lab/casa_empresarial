@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-export type MultiSelectOption = { value: string; label: string; count?: number; group?: string }
+/** titulo: opção sem grupo exibida no estilo de título de grupo (ex.: "Inativos" sem subitens) */
+export type MultiSelectOption = { value: string; label: string; count?: number; group?: string; titulo?: boolean }
 
 interface Props {
   /** Nome do filtro (leitores de tela) */
@@ -45,11 +46,19 @@ export function MultiSelectFilter({ label, options, value, onChange, summary, hi
     onChange(all ? value.filter((v) => !vals.includes(v)) : [...new Set([...value, ...vals])])
   }
 
-  const soltas = options.filter((o) => !o.group)
-  const grupos = [...new Set(options.filter((o) => o.group).map((o) => o.group!))]
+  // Blocos na ordem das opções: cada opção solta ou cada grupo (na posição do primeiro item dele)
+  const blocos: ({ tipo: 'solta'; opcao: MultiSelectOption } | { tipo: 'grupo'; nome: string })[] = []
+  for (const o of options) {
+    if (!o.group) blocos.push({ tipo: 'solta', opcao: o })
+    else if (!blocos.some((b) => b.tipo === 'grupo' && b.nome === o.group)) blocos.push({ tipo: 'grupo', nome: o.group })
+  }
 
   const renderOption = (o: MultiSelectOption) => (
-    <label key={o.value} className="flex items-center gap-2.5 px-3 py-1.5 text-sm cursor-pointer hover:bg-gray-50 rounded-md">
+    <label
+      key={o.value}
+      className={`flex items-center gap-2.5 px-3 py-1.5 cursor-pointer hover:bg-gray-50 rounded-md ${o.titulo ? 'text-xs font-semibold uppercase tracking-wide mt-1' : 'text-sm'}`}
+      style={o.titulo ? { color: 'var(--color-text-muted)' } : undefined}
+    >
       <input
         type="checkbox"
         checked={selected.has(o.value)}
@@ -57,7 +66,7 @@ export function MultiSelectFilter({ label, options, value, onChange, summary, hi
         className="w-4 h-4 cursor-pointer"
         style={{ accentColor: 'var(--color-brand)' }}
       />
-      <span className="flex-1" style={{ color: 'var(--color-text-primary)' }}>{o.label}</span>
+      <span className="flex-1" style={o.titulo ? undefined : { color: 'var(--color-text-primary)' }}>{o.label}</span>
       {o.count !== undefined && <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{o.count}</span>}
     </label>
   )
@@ -91,8 +100,9 @@ export function MultiSelectFilter({ label, options, value, onChange, summary, hi
           className="absolute left-0 top-full mt-1 z-50 min-w-[230px] rounded-xl border bg-white shadow-lg p-1.5"
           style={{ borderColor: 'var(--color-card-border)' }}
         >
-          {soltas.map(renderOption)}
-          {grupos.map((g) => {
+          {blocos.map((b) => {
+            if (b.tipo === 'solta') return renderOption(b.opcao)
+            const g = b.nome
             const itens = options.filter((o) => o.group === g)
             const vals = itens.map((o) => o.value)
             const marcados = vals.filter((v) => selected.has(v)).length

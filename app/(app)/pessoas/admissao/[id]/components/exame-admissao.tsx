@@ -10,8 +10,9 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/lib/toast'
 import { exameSchema, fmtDataHora, isoParaCampos, type ExameInput } from '@/lib/validations/admissao'
-import { encaminharExameAction, getAsoUrlAction } from '../../actions'
+import { encaminharExameAction, getAnexoExameUrlAction, getAsoUrlAction } from '../../actions'
 import type { Clinica, ConfigAdmissao, Exame } from '../../queries'
+import { AnexosEnviados, CamposAnexosExame, formDataExame, guiaDaClinica } from './anexos-exame'
 
 const STATUS: Record<Exame['status'], { texto: string; fundo: string; cor: string }> = {
   encaminhado: { texto: 'Encaminhado', fundo: '#DBEAFE', cor: '#1D4ED8' },
@@ -30,17 +31,20 @@ const fmtData = (d: string) => d.split('-').reverse().join('/')
 /** "Marcado para 12/11/2026 às 08:00" ou ordem de chegada */
 export const quandoExame = (e: Pick<Exame, 'data_hora'>) => e.data_hora ? `Marcado para ${fmtDataHora(e.data_hora)}` : 'Por ordem de chegada'
 
-function FormExame({ clinicas, atual, enviando, emailLigado, temEmail, onSalvar, onCancelar }: {
+function FormExame({ clinicas, guiaGeral, atual, enviando, emailLigado, temEmail, onSalvar, onCancelar }: {
   clinicas: Clinica[]
+  guiaGeral: { path: string | null; nome: string | null }
   atual: Exame | null
   enviando: boolean
   emailLigado: boolean
   temEmail: boolean
-  onSalvar: (d: ExameInput) => void
+  onSalvar: (fd: FormData) => void
   onCancelar: () => void
 }) {
   const inicialClinica = clinicas.find((c) => c.id === atual?.clinic_id) ?? (clinicas.length === 1 ? clinicas[0] : null)
-  const { register, handleSubmit, setValue, formState: { errors } } = useForm<ExameInput>({
+  const [enviarGuia, setEnviarGuia] = useState(true)
+  const [arquivos, setArquivos] = useState<File[]>([])
+  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<ExameInput>({
     resolver: zodResolver(exameSchema),
     defaultValues: {
       clinic_id: inicialClinica?.id ?? '',
@@ -49,9 +53,12 @@ function FormExame({ clinicas, atual, enviando, emailLigado, temEmail, onSalvar,
     },
   })
   const clinica = register('clinic_id')
+  const clinicId = watch('clinic_id')
+  const guia = guiaDaClinica(clinicas.find((c) => c.id === clinicId), guiaGeral)
+  const vaiAlgo = (!!guia && enviarGuia) || arquivos.length > 0
 
   return (
-    <form onSubmit={handleSubmit(onSalvar)} noValidate className="flex flex-col gap-3 rounded-xl border p-4" style={{ borderColor: 'var(--color-card-border)', backgroundColor: '#FAFAFA' }}>
+    <form onSubmit={handleSubmit((d) => onSalvar(formDataExame(d, enviarGuia, arquivos)))} noValidate className="flex flex-col gap-3 rounded-xl border p-4" style={{ borderColor: 'var(--color-card-border)', backgroundColor: '#FAFAFA' }}>
       <Select
         label="Clínica *"
         placeholder="Selecionar..."
@@ -77,11 +84,12 @@ function FormExame({ clinicas, atual, enviando, emailLigado, temEmail, onSalvar,
         />
         {errors.orientacoes && <p className="text-xs" style={{ color: 'var(--color-error)' }}>{errors.orientacoes.message}</p>}
       </div>
+      <CamposAnexosExame guia={guia} enviarGuia={enviarGuia} onEnviarGuia={setEnviarGuia} arquivos={arquivos} onArquivos={setArquivos} clinicaEscolhida={!!clinicId} />
       <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
         {!emailLigado
           ? 'O envio de e-mail está desligado em Pessoas → Configurações: combine o exame com o candidato por outro meio.'
           : temEmail
-            ? 'O candidato recebe a clínica, a data e as orientações por e-mail, com a guia de encaminhamento em anexo.'
+            ? `O candidato recebe a clínica, a data e as orientações por e-mail${vaiAlgo ? ', com os documentos em anexo' : ''}.`
             : 'O candidato não tem e-mail cadastrado: combine o exame por outro meio.'}
       </p>
       <div className="flex justify-end gap-2">
@@ -114,9 +122,15 @@ export function ExameAdmissao({ exames, clinicas, config, temEmail, naEtapa, com
     window.open(r.url, '_blank', 'noopener')
   }
 
-  async function encaminhar(d: ExameInput) {
+  async function verAnexo(exameId: string, indice: number) {
+    const r = await getAnexoExameUrlAction(companyId, exameId, indice)
+    if (!('url' in r) || !r.url) { toast.error(('error' in r && r.error) || 'Não foi possível abrir o documento.'); return }
+    window.open(r.url, '_blank', 'noopener')
+  }
+
+  async function encaminhar(fd: FormData) {
     setEnviando(true)
-    const r = await toast.promise(encaminharExameAction(companyId, employeeId, d), {
+    const r = await toast.promise(encaminharExameAction(companyId, employeeId, fd), {
       loading: 'Encaminhando…',
       success: (res) => {
         const avisado = 'email' in res && res.email === 'enviado' ? ' e avisado por e-mail' : ''
@@ -151,6 +165,7 @@ export function ExameAdmissao({ exames, clinicas, config, temEmail, naEtapa, com
       {formAberto && (
         <FormExame
           clinicas={clinicas}
+          guiaGeral={{ path: config.exame_guia_path, nome: config.exame_guia_nome }}
           atual={atual}
           enviando={enviando}
           emailLigado={config.exame_notificar}
@@ -181,6 +196,7 @@ export function ExameAdmissao({ exames, clinicas, config, temEmail, naEtapa, com
                   <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{[e.clinica_endereco, e.clinica_telefone].filter(Boolean).join(' · ')}</p>
                 )}
                 {e.orientacoes && <p className="text-xs whitespace-pre-line" style={{ color: 'var(--color-text-muted)' }}>{e.orientacoes}</p>}
+                <AnexosEnviados exame={e} onAbrir={(i) => verAnexo(e.id, i)} />
                 <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
                   Encaminhado em {fmtDataHora(e.created_at)}{e.email_enviado ? ' · candidato avisado por e-mail' : ''}
                 </p>

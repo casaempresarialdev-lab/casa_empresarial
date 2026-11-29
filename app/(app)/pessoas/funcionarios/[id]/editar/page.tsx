@@ -5,7 +5,7 @@ import { getViewerContext } from '@/lib/auth/viewer'
 import { getEmployeeById } from '../../queries'
 import { getActiveCompanyBenefits } from '../../../beneficios/queries'
 import { getCompany } from '../../../../empresa/queries'
-import { isSecaoId } from '../../components/ficha/ficha-config'
+import { secaoDe } from '../../components/ficha/ficha-config'
 import { FuncionarioPage } from '../components/funcionario-page'
 import { getCargosOpcoes } from '../../../../empresa/estrutura/queries'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
@@ -59,7 +59,7 @@ export default async function FuncionarioEditPage({ params, searchParams }: Prop
         companyBenefits={companyBenefits}
         cargos={cargos}
         fotoUrl={fotoUrl}
-        abaInicial={isSecaoId(aba) ? aba : undefined}
+        abaInicial={secaoDe(aba)}
         isColaboradorSelf={false}
       />
     </div>

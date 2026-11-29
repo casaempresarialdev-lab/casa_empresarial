@@ -5,6 +5,7 @@ import { requireGestor } from '@/lib/auth/gestor'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { headers } from 'next/headers'
 import { avisarEntrevista, avisarExame, avisarReprovacao, enviarCartaProposta } from '@/lib/admissao-email'
+import { anexosDoEmail, colunasAnexos, conferirAnexos, lerEncaminhamento, removerAnexos, resumoAnexos, subirAnexos } from '@/lib/exame-encaminhamento'
 import { cancelarEntrevistasFuturas, removerDaAdmissao } from '@/lib/admissao-remover'
 import { registrarAceite } from '@/lib/admissao-aceite'
 import { salvarDadosAdmissao } from '@/lib/admissao-dados'
@@ -15,10 +16,15 @@ import {
 import {
   ETAPA_CARTA, ETAPA_EXAME, ETAPA_FINAL, ETAPA_INICIAL, ETAPA_RESULTADO_EXAME,
   ETAPA_AGUARDAR_CONTABILIDADE, ETAPA_CONTABILIDADE, ETAPA_CONTRATO,
-  indiceEtapa, isPersonalizada, labelEtapa,
+  indiceEtapa, isPersonalizada, labelEtapa, proximaEtapa,
 } from './etapas'
 import { getConfigAdmissao, getEtapasAdmissao } from './queries'
-import { normalizarValor } from '../funcionarios/components/ficha/ficha-config'
+import { ARQUIVOS, normalizarValor } from '../funcionarios/components/ficha/ficha-config'
+import { documentosDoFuncionario, enviarParaContabilidade, erroEnvio, fichaDoFormulario, lembrarEmails, lerEmails } from '@/lib/contabilidade-email'
+import { getEmailBranding } from '@/lib/email-template'
+import { lerDecisoes, type DecisoesAdmissao } from '@/lib/admissao-decisoes'
+
+const tipoDoContrato = (t: string | null) => ({ clt: t === 'clt', pj: t === 'pj' || t === 'autonomo' })
 import { semAcesso } from '@/lib/auth/acesso'
 import { buscarCargo } from '@/lib/estrutura'
 
@@ -298,7 +304,7 @@ export async function moverEtapaAction(employeeId: string, companyId: string, et
  * Etapa personalizada (controle interno, sem integração): a anotação, se houver, entra no histórico
  * e o card segue para a próxima etapa ativa.
  */
-export async function avancarEtapaPersonalizadaAction(companyId: string, employeeId: string, anotacao?: string, dataAdmissao?: string) {
+export async function avancarEtapaPersonalizadaAction(companyId: string, employeeId: string, anotacao?: string, dataAdmissao?: string, decisoesBrutas?: Record<string, string>) {
   const negado = await semAcesso('pessoas.admissao', companyId)
   if (negado) return negado
 
@@ -314,11 +320,20 @@ export async function avancarEtapaPersonalizadaAction(companyId: string, employe
   const etapas = await getEtapasAdmissao(companyId)
   const atual = emp.admission_stage!
 
+  // Última etapa: as decisões da finalização (experiência, ponto e acesso) são obrigatórias
+  let decisoes: DecisoesAdmissao | undefined
+  if (proximaEtapa(etapas, atual) === ETAPA_FINAL) {
+    const { data: tc } = await admin.from('employees').select('tipo_contrato').eq('id', employeeId).maybeSingle()
+    const lidas = lerDecisoes((k) => decisoesBrutas?.[k], tipoDoContrato(tc?.tipo_contrato as string | null), dataAdmissao ?? '')
+    if ('error' in lidas) return { error: lidas.error }
+    decisoes = lidas.decisoes
+  }
+
   const limpo = anotacao?.trim().slice(0, 5000)
   if (limpo) await registrarAnotacao(admin, { companyId, employeeId, applicationId: emp.applicationId, autorId: user.id, texto: limpo, tipo: 'anotacao' })
   await registrarAnotacao(admin, { companyId, employeeId, applicationId: emp.applicationId, autorId: user.id, texto: `"${labelEtapa(etapas, atual)}" concluída.` })
 
-  const r = await seguirEtapa(admin, { companyId, employeeId, de: atual, autor: await autorDe(admin, user.id), dataAdmissao })
+  const r = await seguirEtapa(admin, { companyId, employeeId, de: atual, autor: await autorDe(admin, user.id), dataAdmissao, decisoes })
   if ('error' in r) return { error: r.error }
   revalidar()
   return { ...r, proxima: labelEtapa(etapas, r.proxima) }
@@ -510,20 +525,12 @@ export async function cancelarEntrevistaAction(companyId: string, entrevistaId: 
 
 // ── Exame admissional ────────────────────────────────────────────────────────
 
-/** Guia anexada ao e-mail: a da clínica ou, sem ela, a geral da empresa */
-async function baixarGuia(admin: Admin, path: string | null, nome: string | null) {
-  if (!path) return null
-  const { data, error } = await admin.storage.from('documentos').download(path)
-  if (error || !data) { console.error('[admissão] guia indisponível:', error?.message); return null }
-  const ext = path.split('.').pop()
-  return { filename: nome || `guia-de-encaminhamento.${ext}`, content: Buffer.from(await data.arrayBuffer()) }
-}
-
 /**
  * Encaminha o candidato para o exame (ou troca o encaminhamento): grava com uma cópia dos dados da clínica e,
- * se a configuração mandar, envia o e-mail com a guia. Não entra na agenda: quem vai ao exame é o candidato.
+ * se a configuração mandar, envia o e-mail com a guia padrão (se marcada) e os documentos anexados.
+ * Não entra na agenda: quem vai ao exame é o candidato.
  */
-export async function encaminharExameAction(companyId: string, employeeId: string, data: unknown) {
+export async function encaminharExameAction(companyId: string, employeeId: string, formData: FormData) {
   const negado = await semAcesso('pessoas.admissao', companyId)
   if (negado) return negado
 
@@ -531,9 +538,12 @@ export async function encaminharExameAction(companyId: string, employeeId: strin
   if ('error' in auth) return { error: auth.error }
   const { admin, user } = auth
 
-  const parsed = exameSchema.safeParse(data)
+  const enc = lerEncaminhamento(formData)
+  const parsed = exameSchema.safeParse(enc.dados)
   if (!parsed.success) return { error: parsed.error.issues[0].message }
   const d = parsed.data
+  const erroAnexos = conferirAnexos(enc.arquivos)
+  if (erroAnexos) return { error: erroAnexos }
 
   const dataHora = d.data ? entrevistaParaIso(d.data, d.hora) : null
   if (dataHora && (Number.isNaN(Date.parse(dataHora)) || Date.parse(dataHora) <= Date.now())) return { error: 'Escolha uma data e hora futuras.' }
@@ -553,13 +563,21 @@ export async function encaminharExameAction(companyId: string, employeeId: strin
     .maybeSingle()
   if (!clinica) return { error: 'Escolha uma das clínicas cadastradas.' }
 
+  const config = await getConfigAdmissao(companyId)
+  const temGuia = !!(clinica.guia_path || config.exame_guia_path)
+  const enviarGuia = enc.enviarGuia && temGuia
+
+  const subida = await subirAnexos(admin, { companyId, employeeId, arquivos: enc.arquivos })
+  if ('error' in subida) return { error: subida.error }
+  const { anexos } = subida
+
   const { error: errAnterior } = await admin
     .from('admission_exams')
     .update({ status: 'substituido' })
     .eq('employee_id', employeeId)
     .eq('company_id', companyId)
     .eq('status', 'encaminhado')
-  if (errAnterior) return { error: errAnterior.message }
+  if (errAnterior) { await removerAnexos(admin, anexos); return { error: errAnterior.message } }
 
   const orientacoes = d.orientacoes || null
   const { data: exame, error } = await admin
@@ -575,20 +593,26 @@ export async function encaminharExameAction(companyId: string, employeeId: strin
       data_hora: dataHora,
       orientacoes,
       created_by: user.id,
+      ...colunasAnexos(enviarGuia, anexos),
     })
     .select('id')
     .single()
-  if (error || !exame) return { error: error?.message ?? 'Não foi possível registrar o encaminhamento.' }
+  if (error || !exame) {
+    await removerAnexos(admin, anexos)
+    return { error: error?.message ?? 'Não foi possível registrar o encaminhamento.' }
+  }
 
   // E-mail: falha no envio não desfaz o encaminhamento; a tela avisa para combinar por outro meio
-  const config = await getConfigAdmissao(companyId)
   let email: 'enviado' | 'falhou' | 'desligado' | 'sem_email' = 'desligado'
   if (config.exame_notificar) {
     if (!emp.email) email = 'sem_email'
     else {
-      const guia = clinica.guia_path
-        ? await baixarGuia(admin, clinica.guia_path as string, clinica.guia_nome as string | null)
-        : await baixarGuia(admin, config.exame_guia_path, config.exame_guia_nome)
+      const anexosEmail = await anexosDoEmail(admin, {
+        enviarGuia,
+        guiaClinica: { path: clinica.guia_path as string | null, nome: clinica.guia_nome as string | null },
+        guiaGeral: { path: config.exame_guia_path, nome: config.exame_guia_nome },
+        anexos,
+      })
       const envio = await avisarExame({
         companyId,
         assunto: config.exame_assunto,
@@ -600,7 +624,7 @@ export async function encaminharExameAction(companyId: string, employeeId: strin
         clinica: { nome: clinica.nome as string, endereco: clinica.endereco as string | null, telefone: clinica.telefone as string | null },
         dataHora,
         orientacoes,
-        guia,
+        anexos: anexosEmail,
       })
       email = envio.status === 'enviado' ? 'enviado' : 'falhou'
       if (email === 'enviado') await admin.from('admission_exams').update({ email_enviado: true }).eq('id', exame.id)
@@ -620,7 +644,7 @@ export async function encaminharExameAction(companyId: string, employeeId: strin
   const quando = dataHora ? `para ${fmtDataHora(dataHora)}` : 'por ordem de chegada'
   await registrarAnotacao(admin, {
     companyId, employeeId, applicationId: emp.applicationId, autorId: user.id,
-    texto: `${reencaminhando ? 'Reencaminhado' : 'Encaminhado'} para exame na ${clinica.nome}, ${quando}.${email === 'enviado' ? ' Candidato avisado por e-mail.' : ''}`,
+    texto: `${reencaminhando ? 'Reencaminhado' : 'Encaminhado'} para exame na ${clinica.nome}, ${quando}.${resumoAnexos(enviarGuia, anexos)}${email === 'enviado' ? ' Candidato avisado por e-mail.' : ''}`,
   })
   revalidatePath('/pessoas/admissao')
   return { success: true as const, email, reencaminhando }
@@ -777,6 +801,21 @@ export async function getAsoUrlAction(companyId: string, exameId: string) {
   return { url: url.signedUrl }
 }
 
+/** Abre um documento anexado ao encaminhamento para exame */
+export async function getAnexoExameUrlAction(companyId: string, exameId: string, indice: number) {
+  const negado = await semAcesso('pessoas.admissao', companyId)
+  if (negado) return negado
+
+  const auth = await requireGestor(companyId)
+  if ('error' in auth) return { error: auth.error }
+  const { data } = await auth.admin.from('admission_exams').select('*').eq('id', exameId).eq('company_id', companyId).maybeSingle()
+  const path = (data?.anexos as { path: string }[] | undefined)?.[indice]?.path
+  if (!path) return { error: 'Arquivo não encontrado.' }
+  const { data: url } = await auth.admin.storage.from('documentos').createSignedUrl(path, 300)
+  if (!url) return { error: 'Não foi possível abrir o documento.' }
+  return { url: url.signedUrl }
+}
+
 export async function adicionarAnotacaoAction(companyId: string, employeeId: string, texto: string) {
   const negado = await semAcesso('pessoas.admissao', companyId)
   if (negado) return negado
@@ -788,10 +827,17 @@ export async function adicionarAnotacaoAction(companyId: string, employeeId: str
   const limpo = texto.trim().slice(0, 5000)
   if (!limpo) return { error: 'Escreva a anotação.' }
 
+  // Em andamento ou já finalizada (a ficha continua aberta para consulta e anotações)
   const emp = await buscarEmAdmissao(admin, employeeId, companyId)
-  if (!emp) return { error: FORA_DO_KANBAN }
+  let applicationId = emp?.applicationId ?? null
+  if (!emp) {
+    const { data: fin } = await admin.from('employees').select('id').eq('id', employeeId).eq('company_id', companyId).eq('admission_stage', ETAPA_FINAL).maybeSingle()
+    if (!fin) return { error: FORA_DO_KANBAN }
+    const { data: cand } = await admin.from('job_applications').select('id').eq('employee_id', employeeId).eq('company_id', companyId).maybeSingle()
+    applicationId = (cand?.id as string | undefined) ?? null
+  }
 
-  const { error } = await registrarAnotacao(admin, { companyId, employeeId, applicationId: emp.applicationId, autorId: user.id, texto: limpo, tipo: 'anotacao' })
+  const { error } = await registrarAnotacao(admin, { companyId, employeeId, applicationId, autorId: user.id, texto: limpo, tipo: 'anotacao' })
   if (error) return { error: error.message }
   revalidatePath('/pessoas/admissao')
   return { success: true as const }
@@ -867,7 +913,12 @@ export async function reprovarAdmissaoAction(employeeId: string, companyId: stri
 // ── Contabilidade e contrato ─────────────────────────────────────────────────
 
 /** A ficha foi enviada à contabilidade (por fora do sistema): o card passa a aguardar o retorno */
-export async function registrarEnvioContabilidadeAction(companyId: string, employeeId: string) {
+/**
+ * Envio à contabilidade. Com e-mails (formData "emails" e a ficha em PDF "ficha"), o sistema manda a ficha
+ * e os documentos (do funcionário e dos dependentes) e lembra os e-mails; sem formData, só registra
+ * (enviado por outro meio).
+ */
+export async function registrarEnvioContabilidadeAction(companyId: string, employeeId: string, formData?: FormData) {
   const negado = await semAcesso('pessoas.admissao', companyId)
   if (negado) return negado
 
@@ -878,6 +929,36 @@ export async function registrarEnvioContabilidadeAction(companyId: string, emplo
   const emp = await buscarEmAdmissao(admin, employeeId, companyId)
   if (!emp) return { error: FORA_DO_KANBAN }
   if (emp.admission_stage !== ETAPA_CONTABILIDADE) return { error: 'Este candidato não está na etapa de envio para a contabilidade.' }
+
+  let porEmail: string[] | null = null
+  let naoAnexados: string[] = []
+  if (formData) {
+    const lidos = lerEmails(String(formData.get('emails') ?? ''))
+    if ('error' in lidos) return { error: lidos.error }
+    const ficha = await fichaDoFormulario(formData, emp.nome)
+    if ('error' in ficha) return { error: ficha.error }
+    const docs = await documentosDoFuncionario(admin, {
+      employeeId,
+      chaves: ARQUIVOS.map((a) => a.key).filter((k) => !['contrato', 'exame_demissional', 'trct'].includes(k)),
+      dependentes: true,
+    })
+    const empresa = await getEmailBranding(companyId)
+    const envio = await enviarParaContabilidade({
+      companyId,
+      emails: lidos.emails,
+      assunto: `Admissão: ${emp.nome} | ${empresa.nome}`,
+      paragrafos: [
+        'Olá.',
+        `Seguem a ficha e os documentos para a admissão de ${emp.nome}${emp.cargo ? `, no cargo de ${emp.cargo}` : ''}.`,
+        ...(docs.faltando.length ? [`Não foi possível anexar: ${docs.faltando.join(', ')}.`] : []),
+      ],
+      anexos: [ficha, ...docs.anexos],
+    })
+    if (envio.status !== 'enviado') return { error: erroEnvio(envio) }
+    await lembrarEmails(admin, companyId, lidos.emails)
+    porEmail = lidos.emails
+    naoAnexados = docs.faltando
+  }
 
   const autorNome = await nomeDe(admin, user.id)
   const { error } = await admin
@@ -892,9 +973,14 @@ export async function registrarEnvioContabilidadeAction(companyId: string, emplo
     .eq('company_id', companyId)
   if (error) return { error: error.message }
 
-  await registrarAnotacao(admin, { companyId, employeeId, applicationId: emp.applicationId, autorId: user.id, texto: 'Ficha enviada à contabilidade.' })
+  await registrarAnotacao(admin, {
+    companyId, employeeId, applicationId: emp.applicationId, autorId: user.id,
+    texto: porEmail
+      ? `Ficha e documentos enviados por e-mail à contabilidade (${porEmail.join(', ')}).${naoAnexados.length ? ` Não anexados: ${naoAnexados.join(', ')}.` : ''}`
+      : 'Ficha enviada à contabilidade (por outro meio).',
+  })
   revalidatePath('/pessoas/admissao')
-  return { success: true as const }
+  return { success: true as const, porEmail: !!porEmail }
 }
 
 /** A contabilidade respondeu: segue para a assinatura do contrato */
@@ -948,7 +1034,9 @@ export async function finalizarAdmissaoAction(companyId: string, employeeId: str
     .eq('status', 'admissao')
     .maybeSingle()
   if (!emp) return { error: FORA_DO_KANBAN }
-  if (emp.admission_stage !== ETAPA_CONTRATO) return { error: 'Abra a ficha de admissão: a admissão termina na etapa "Assinar contrato".' }
+  if (emp.admission_stage !== ETAPA_CONTRATO) return { error: 'Abra a ficha de admissão: a admissão termina na etapa "Contrato".' }
+  const lidas = lerDecisoes((k) => formData.get(k), tipoDoContrato(emp.tipo_contrato as string | null), dataAdmissao)
+  if ('error' in lidas) return { error: lidas.error }
 
   const ext = contrato.name.split('.').pop()?.toLowerCase() || 'pdf'
   const contratoPath = `funcionarios/${companyId}/${employeeId}/contrato_${Date.now()}.${ext}`
@@ -964,6 +1052,7 @@ export async function finalizarAdmissaoAction(companyId: string, employeeId: str
     companyId, employeeId, de: ETAPA_CONTRATO, autor: await autorDe(admin, user.id),
     campos: { data_admissao: dataAdmissao, doc_contrato_path: contratoPath },
     dataAdmissao,
+    decisoes: lidas.decisoes,
   })
   if ('error' in r) {
     await admin.storage.from('documentos').remove([contratoPath])

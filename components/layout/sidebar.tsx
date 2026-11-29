@@ -64,9 +64,11 @@ interface SidebarProps {
   permissoes?: Permissoes
   /** Atalhos do colaborador (Bater ponto, Meu ponto…), com as regras dos lançadores da Visão geral */
   atalhos?: { label: string; href: string; icon: IconName }[]
+  /** Quem tem as áreas e também o "Sou colaborador" escolheu ver o menu de colaborador */
+  modoColaborador?: boolean
 }
 
-export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName, userEmail, userAvatar, companies, perfilNome = null, permissoes = null, atalhos = [] }: SidebarProps) {
+export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName, userEmail, userAvatar, companies, perfilNome = null, permissoes = null, atalhos = [], modoColaborador = false }: SidebarProps) {
   const expanded = useAppStore((s) => s.sidebarExpanded)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const setSidebarExpanded = useAppStore((s) => s.setSidebarExpanded)
@@ -81,12 +83,20 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
   const colaboradorItens = COLABORADOR_NAV_ITEMS.map((item) =>
     item.children ? { ...item, children: item.children.filter((c) => !hrefsAtalhos.has(c.href)) } : item,
   )
+  const navGestao = isColaborador ? [] : montarNav(permissoes)
+  // Acesso duplo: usa as áreas (gestão) e também o "Sou colaborador". Os dois menus não se misturam:
+  // pela foto, a pessoa troca para o menu de colaborador e volta para a gestão.
+  const acessoDuplo = !isColaborador && atalhos.length > 0 && navGestao.some((i) => i.children)
+  const comoColaborador = acessoDuplo && modoColaborador
+  const minhaFicha = myEmployeeId ? [{ label: 'Minha ficha', href: `/pessoas/funcionarios/${myEmployeeId}`, icon: 'user' } as NavLeaf] : []
   const navItems: NavItem[] = isColaborador
     ? [
         ...colaboradorItens,
         ...(myEmployeeId ? [{ label: 'Meus Dados', href: `/pessoas/funcionarios/${myEmployeeId}`, icon: 'user' } as NavLeaf] : []),
       ]
-    : montarNav(permissoes)
+    : comoColaborador ? minhaFicha : navGestao
+  // Na gestão, quem tem acesso duplo não vê a seção "Sou colaborador" (fica no modo de colaborador)
+  const atalhosNoMenu = acessoDuplo && !comoColaborador ? [] : atalhos
   const areaCount = navItems.filter((i) => i.children).length
 
   // Grupos abertos — o grupo da rota atual abre automaticamente
@@ -124,7 +134,7 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
 
   const results = query.trim()
     ? [
-        ...atalhos.map((a) => ({ label: a.label, href: a.href, group: 'Sou colaborador' as string | null })),
+        ...atalhosNoMenu.map((a) => ({ label: a.label, href: a.href, group: 'Sou colaborador' as string | null })),
         ...navItems.flatMap((item) =>
           item.children
             ? [
@@ -138,6 +148,16 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
 
   function closeMobile() {
     setMobileSidebarOpen(false)
+  }
+
+  /** Troca entre a gestão e o menu de colaborador (fica guardado num cookie por um ano) */
+  function alternarModo(colaborador: boolean) {
+    document.cookie = colaborador
+      ? 'modo_colaborador=1; path=/; max-age=31536000; SameSite=Lax'
+      : 'modo_colaborador=; path=/; max-age=0; SameSite=Lax'
+    closeMobile()
+    router.push(colaborador && myEmployeeId ? `/pessoas/funcionarios/${myEmployeeId}` : '/dashboard')
+    router.refresh()
   }
 
   function navigateTo(href: string) {
@@ -336,7 +356,14 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
             )
           ) : (
             <>
-              {tituloSecao('SUA CASA', `${areaCount} ${areaCount === 1 ? 'ÁREA' : 'ÁREAS'}`, true)}
+              {comoColaborador ? (
+                <div className={cn('mb-3 rounded-xl px-3 py-2.5', hideWhenCollapsed)} style={{ backgroundColor: 'var(--color-brand-light)' }}>
+                  <p className="text-xs font-semibold" style={{ color: 'var(--color-brand)' }}>Você está como colaborador</p>
+                  <button type="button" onClick={() => alternarModo(false)} className="mt-0.5 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--color-sidebar-text)' }}>
+                    Voltar para a gestão
+                  </button>
+                </div>
+              ) : tituloSecao('SUA CASA', `${areaCount} ${areaCount === 1 ? 'ÁREA' : 'ÁREAS'}`, true)}
 
               {navItems.map((item) => {
                 if (!item.children) return itemSimples(item, pathname === item.href)
@@ -461,10 +488,10 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
               })}
 
               {/* Atalhos: lista abaixo das áreas; retraído, só os ícones */}
-              {atalhos.length > 0 && (
+              {atalhosNoMenu.length > 0 && (
                 <div className="mb-2">
-                  {tituloSecao('SOU COLABORADOR')}
-                  {atalhos.map((a) => itemSimples(a, pathname === a.href || pathname.startsWith(a.href + '/')))}
+                  {tituloSecao('SOU COLABORADOR', undefined, comoColaborador)}
+                  {atalhosNoMenu.map((a) => itemSimples(a, pathname === a.href || pathname.startsWith(a.href + '/')))}
                 </div>
               )}
             </>
@@ -483,6 +510,7 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
             onNavigate={closeMobile}
             perfilNome={perfilNome}
             permissoes={permissoes}
+            modo={acessoDuplo ? { colaborador: comoColaborador, alternar: alternarModo } : undefined}
           />
         </div>
       </aside>

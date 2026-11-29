@@ -5,7 +5,7 @@ import { getViewerContext } from '@/lib/auth/viewer'
 import { getEmployeeById } from '../queries'
 import { getActiveCompanyBenefits } from '../../beneficios/queries'
 import { getCompany } from '../../../empresa/queries'
-import { isSecaoId } from '../components/ficha/ficha-config'
+import { secaoDe } from '../components/ficha/ficha-config'
 import { FuncionarioPage } from './components/funcionario-page'
 import { getRescisaoAtiva } from '../../rescisao/queries'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
@@ -19,9 +19,10 @@ interface Props {
 
 // Ficha do funcionário (visualizar). A edição (./editar) usa a mesma tela com os campos abertos.
 export default async function FuncionarioViewPage({ params, searchParams }: Props) {
-  await exigirAcessoPagina('pessoas.funcionarios')
-
   const [{ id }, { aba }] = await Promise.all([params, searchParams])
+  // A própria ficha, no modo de colaborador, abre mesmo sem acesso à Equipe
+  const modoColaborador = (await cookies()).get('modo_colaborador')?.value === '1'
+  if (!modoColaborador) await exigirAcessoPagina('pessoas.funcionarios')
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -40,9 +41,11 @@ export default async function FuncionarioViewPage({ params, searchParams }: Prop
   ])
   if (!employee) notFound()
 
-  // Colaborador só vê a própria ficha
-  const isColaboradorSelf = !!viewer?.isColaborador
-  if (isColaboradorSelf && viewer?.myEmployeeId !== employee.id) notFound()
+  // Colaborador só vê a própria ficha; no modo de colaborador, a própria ficha também abre assim
+  const propria = viewer?.myEmployeeId === employee.id
+  if (modoColaborador && !propria) await exigirAcessoPagina('pessoas.funcionarios')
+  const isColaboradorSelf = !!viewer?.isColaborador || (modoColaborador && propria)
+  if (viewer?.isColaborador && !propria) notFound()
 
   // Foto em bucket privado: link temporário (1h)
   let fotoUrl: string | null = null
@@ -60,7 +63,7 @@ export default async function FuncionarioViewPage({ params, searchParams }: Prop
         company={company}
         companyBenefits={companyBenefits}
         fotoUrl={fotoUrl}
-        abaInicial={isSecaoId(aba) ? aba : undefined}
+        abaInicial={secaoDe(aba)}
         isColaboradorSelf={isColaboradorSelf}
         rescisaoAtivaId={isColaboradorSelf ? null : rescisaoAtiva?.id ?? null}
       />

@@ -18,7 +18,8 @@ const VENCENDO_DIAS = 30
 
 const ATIVOS_STATUS = ['admissao', 'experiencia', 'ativo', 'ferias', 'afastado']
 const INATIVOS_STATUS = ['inativo', 'demitido']
-
+/** No filtro, os inativos são uma opção só (inativo e demitido juntos) */
+const INATIVOS = 'inativos'
 const TIPO_LABEL: Record<string, string> = {
   clt: 'CLT',
   pj: 'PJ',
@@ -54,11 +55,6 @@ const STATUS_CFG: Record<string, { label: string; bg: string; color: string }> =
   afastado:    { label: 'Afastado',    bg: '#F3E8FF', color: '#7E22CE' },
   inativo:     { label: 'Inativo',     bg: '#F3F4F6', color: '#6B7280' },
   demitido:    { label: 'Demitido',    bg: '#FEE2E2', color: '#B91C1C' },
-}
-
-const CONTRATO_PENDENTE: Record<string, string> = {
-  nao_tem: 'Sem contrato',
-  nao_assinado: 'Contrato não assinado',
 }
 
 function todayIso() {
@@ -154,6 +150,7 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
   }
   const mesmos = (a: string[], b: string[]) => a.length === b.length && a.every((v) => b.includes(v))
   const statusPadrao = mesmos(statusFiltro, ATIVOS_STATUS)
+  const statusEfetivo = statusFiltro.flatMap((v) => (v === INATIVOS ? INATIVOS_STATUS : [v]))
   const filtrosAtivos = [search, tipoFiltro !== 'todos', !statusPadrao, faixaFiltro !== 'todas'].filter(Boolean).length
   function limparFiltros() {
     setSearch('')
@@ -177,7 +174,6 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
   }).length
   const feriasAlerta = ativos.filter((e) => !!feriasStatus(e.vcto_ferias, today))
   const feriasVencidas = feriasAlerta.filter((e) => diasAte(e.vcto_ferias!, today) < 0).length
-  const contratosPendentes = ativos.filter((e) => !!e.status_contrato && !!CONTRATO_PENDENTE[e.status_contrato]).length
   const afastados = ativos.filter((e) => e.status === 'afastado').length
   const deFerias = ativos.filter((e) => e.status === 'ferias').length
   const folhaMensal = ativos.reduce((s, e) => s + (e.salario ?? e.valor_servico ?? 0), 0)
@@ -196,7 +192,6 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
     feriasVencidas > 0 && { texto: plural(feriasVencidas, 'férias vencida', 'férias vencidas'), cor: '#B91C1C' },
     feriasAlerta.length - feriasVencidas > 0 && { texto: `${feriasAlerta.length - feriasVencidas} férias vencendo em ${VENCENDO_DIAS} dias`, cor: '#B45309' },
     experienciaTerminando > 0 && { texto: `${plural(experienciaTerminando, 'experiência termina', 'experiências terminam')} em ${VENCENDO_DIAS} dias`, cor: '#B45309' },
-    contratosPendentes > 0 && { texto: plural(contratosPendentes, 'contrato pendente', 'contratos pendentes'), cor: '#B45309' },
   ].filter(Boolean) as { texto: string; cor: string }[]
 
   // Status: caixas agrupadas em Ativos / Inativos, com a contagem de cada um
@@ -204,17 +199,17 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
   const contar = (s: string) => todos.filter((e) => e.status === s).length
   const statusOptions: MultiSelectOption[] = [
     ...ATIVOS_STATUS.map((s) => ({ value: s, label: STATUS_CFG[s].label, count: contar(s), group: 'Ativos' })),
-    ...INATIVOS_STATUS.map((s) => ({ value: s, label: STATUS_CFG[s].label, count: contar(s), group: 'Inativos' })),
+    { value: INATIVOS, label: 'Inativos', count: inativos.length, titulo: true },
   ]
   const statusResumo =
     statusFiltro.length === 0 || statusFiltro.length === statusOptions.length ? 'Todos os status'
     : statusPadrao ? 'Ativos'
-    : mesmos(statusFiltro, INATIVOS_STATUS) ? 'Inativos'
+    : mesmos(statusFiltro, [INATIVOS]) ? 'Inativos'
     : statusFiltro.length === 1 ? STATUS_CFG[statusFiltro[0]].label
     : `${statusFiltro.length} status`
 
   const rows = todos
-    .filter((e) => statusFiltro.length === 0 || statusFiltro.includes(e.status))
+    .filter((e) => statusFiltro.length === 0 || statusEfetivo.includes(e.status))
     .filter((e) => tipoFiltro === 'todos' || e.tipo_contrato === tipoFiltro)
     .filter(noFaixa)
     .filter((e) => {
@@ -247,7 +242,7 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
         {/* Título e breadcrumb na mesma linha */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>
-            Funcionários
+            Equipe
           </h1>
           <Breadcrumb />
         </div>
@@ -305,7 +300,6 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
             const status = STATUS_CFG[emp.status]
             const inativo = INATIVOS_STATUS.includes(emp.status)
             const ferias = inativo ? null : feriasStatus(emp.vcto_ferias, today)
-            const contratoPendente = emp.status_contrato ? CONTRATO_PENDENTE[emp.status_contrato] : null
             const detalhes = [
               emp.cargo || 'Sem cargo informado',
               emp.departamento,
@@ -322,9 +316,6 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
                   aside={
                     <>
                       {ferias && <span className="hidden md:inline-flex"><Badge {...ferias} /></span>}
-                      {contratoPendente && (
-                        <span className="hidden md:inline-flex"><Badge label={contratoPendente} bg="#FEF3C7" color="#B45309" /></span>
-                      )}
                       {status && <Badge {...status} />}
                     </>
                   }

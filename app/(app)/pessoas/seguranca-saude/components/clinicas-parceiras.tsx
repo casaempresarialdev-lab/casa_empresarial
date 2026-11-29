@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AddButton } from '@/components/ui/add-button'
 import { Button } from '@/components/ui/button'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { toast } from '@/lib/toast'
@@ -168,11 +169,14 @@ export function ClinicasParceiras({ companyId, clinicas, temGuiaGeral }: { compa
                     {c.guia_path ? 'Guia própria' : temGuiaGeral ? 'Usa a guia geral' : 'Sem guia'}
                   </p>
                 </div>
-                <div className="flex gap-1">
-                  {c.guia_path && <Button type="button" variant="ghost" size="sm" onClick={() => abrirGuia(c.guia_path!)}>Ver guia</Button>}
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setEditando(c)} disabled={!!editando}>Editar</Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setExcluir(c)} disabled={!!editando} style={{ color: '#B91C1C' }}>Remover</Button>
-                </div>
+                <ActionMenu
+                  label={`Ações de ${c.nome}`}
+                  items={[
+                    ...(c.guia_path ? [{ icon: 'eye' as const, label: 'Ver guia', onClick: () => abrirGuia(c.guia_path!) }] : []),
+                    { icon: 'pencil', label: 'Editar', onClick: () => setEditando(c), disabled: !!editando },
+                    { icon: 'trash', label: 'Remover', tone: 'danger', onClick: () => setExcluir(c), disabled: !!editando },
+                  ]}
+                />
               </li>
             ),
           )}

@@ -3,6 +3,7 @@
 
 import { DIAS_UTEIS_MES, descontoMensal, valorMensal, type BeneficioCalculo } from '@/lib/beneficios-calculo'
 import type { DayResult, ScheduleRule } from '@/lib/escala/generate'
+import { folgasPorSemana } from '@/lib/escala/descricao'
 import { minutosTrabalhados } from '@/lib/ponto'
 
 export const VIGENCIA_TABELAS = '2026'
@@ -220,7 +221,7 @@ export function divisorHoras(regra: ScheduleRule | null | undefined) {
   if (regra.hora_almoco_inicio && regra.hora_almoco_fim) diario -= paraMin(regra.hora_almoco_fim.slice(0, 5)) - paraMin(regra.hora_almoco_inicio.slice(0, 5))
   const diasNaSemana = regra.tipo_escala === 'ciclo' && regra.ciclo_trabalho_dias && regra.ciclo_folga_dias
     ? (regra.ciclo_trabalho_dias / (regra.ciclo_trabalho_dias + regra.ciclo_folga_dias)) * 7
-    : 7 - regra.dias_folga.length
+    : 7 - folgasPorSemana(regra)
   const semanal = Math.min(44, (diario / 60) * diasNaSemana)
   return semanal > 0 ? Math.round(semanal * 5) : DIVISOR_PADRAO
 }

@@ -127,7 +127,7 @@ export async function avisarRespostaCarta(opcoes: {
   }).catch(() => ({ status: 'falhou' as const, error: 'erro no envio' }))
 }
 
-/** Encaminhamento para o exame admissional: texto das configurações, com a guia em anexo quando houver */
+/** Encaminhamento para o exame: texto das configurações, com a guia e os documentos anexados, quando houver */
 export async function avisarExame(opcoes: {
   companyId: string
   assunto: string
@@ -139,9 +139,9 @@ export async function avisarExame(opcoes: {
   clinica: { nome: string; endereco: string | null; telefone: string | null }
   dataHora: string | null
   orientacoes: string | null
-  guia: Anexo | null
+  anexos: Anexo[]
 }): Promise<SendResult> {
-  const { companyId, assunto, modelo, nome, email, vagaTitulo, cargo, clinica, dataHora, orientacoes, guia } = opcoes
+  const { companyId, assunto, modelo, nome, email, vagaTitulo, cargo, clinica, dataHora, orientacoes, anexos } = opcoes
   const branding = await getEmailBranding(companyId)
   const valores = {
     nome,
@@ -157,20 +157,22 @@ export async function avisarExame(opcoes: {
   const titulo = preencherModelo(assunto, valores)
   const texto = preencherModelo(modelo, valores)
   const paragrafos = texto.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
-  const avisoGuia = 'A guia de encaminhamento está em anexo. Apresente-a na clínica, impressa ou no celular.'
+  const avisoGuia = anexos.length > 1
+    ? 'Os documentos do encaminhamento estão em anexo. Apresente-os na clínica, impressos ou no celular.'
+    : 'O documento do encaminhamento está em anexo. Apresente-o na clínica, impresso ou no celular.'
 
   return sendEmail({
     to: email,
     subject: titulo,
-    text: guia ? `${texto}\n\n${avisoGuia}` : texto,
-    attachments: guia ? [guia] : undefined,
+    text: anexos.length ? `${texto}\n\n${avisoGuia}` : texto,
+    attachments: anexos.length ? anexos : undefined,
     html: layoutEmail({
       branding,
       previa: paragrafos[1] ?? paragrafos[0] ?? titulo,
       titulo,
       blocos: [
         ...paragrafos.map((p) => ({ tipo: 'texto' as const, html: escapeHtml(p).replace(/\n/g, '<br>') })),
-        ...(guia ? [{ tipo: 'texto' as const, html: `<strong>${escapeHtml(avisoGuia)}</strong>` }] : []),
+        ...(anexos.length ? [{ tipo: 'texto' as const, html: `<strong>${escapeHtml(avisoGuia)}</strong>` }] : []),
       ],
     }),
   }).catch(() => ({ status: 'falhou' as const, error: 'erro no envio' }))

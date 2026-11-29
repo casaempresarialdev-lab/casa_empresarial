@@ -22,11 +22,6 @@ export const STATUS_OPTIONS = [
 // PJ / autônomo não passam por experiência, férias etc.
 export const STATUS_OPTIONS_PJ = STATUS_OPTIONS.filter((o) => ['ativo', 'inativo'].includes(o.value))
 
-export const CONTRATO_OPTIONS = [
-  { value: 'assinado', label: 'Assinado' },
-  { value: 'nao_assinado', label: 'Não assinado' },
-  { value: 'nao_tem', label: 'Não tem' },
-]
 
 export const GRAU_OPTIONS = [
   'Fundamental Incompleto', 'Fundamental Completo', 'Médio Incompleto', 'Médio Completo',
@@ -59,8 +54,8 @@ export const ARQUIVOS = [
   { key: 'cin', label: 'Identidade (CIN)', col: 'doc_cin_path' },
   { key: 'cnh', label: 'CNH', col: 'doc_cnh_path' },
   // Antigos (antes de CIN e CNH): só aparecem para quem já enviou
-  { key: 'rg_cnh_frente', label: 'RG frente / CNH (antigo)', col: 'doc_rg_cnh_frente_path', legado: true },
-  { key: 'rg_verso', label: 'RG verso (antigo)', col: 'doc_rg_verso_path', legado: true },
+  { key: 'rg_cnh_frente', label: 'Identidade frente / CNH (antigo)', col: 'doc_rg_cnh_frente_path', legado: true },
+  { key: 'rg_verso', label: 'Identidade verso (antigo)', col: 'doc_rg_verso_path', legado: true },
   { key: 'cpf', label: 'CPF', col: 'doc_cpf_path' },
   { key: 'ctps', label: 'CTPS', col: 'doc_ctps_path' },
   { key: 'pis', label: 'PIS', col: 'doc_pis_path' },
@@ -82,27 +77,40 @@ export const arquivoVisivel = (a: (typeof ARQUIVOS)[number], temArquivo: boolean
 
 // ── Seções (etapas no cadastro, abas na ficha) ───────────────────────────────
 
-export type SecaoId = 'identificacao' | 'cargo' | 'datas' | 'documentacao' | 'beneficios' | 'arquivos'
+export type SecaoId = 'dados' | 'trabalho' | 'beneficios' | 'ferias' | 'exames' | 'escala' | 'dependentes' | 'documentos'
 
 export const SECOES: { id: SecaoId; label: string }[] = [
-  { id: 'identificacao', label: 'Identificação' },
-  { id: 'cargo', label: 'Cargo e remuneração' },
-  { id: 'datas', label: 'Datas e contrato' },
-  { id: 'documentacao', label: 'Documentação' },
-  { id: 'beneficios', label: 'Benefícios e acessos' },
-  { id: 'arquivos', label: 'Foto e arquivos' },
+  { id: 'dados', label: 'Dados pessoais' },
+  { id: 'trabalho', label: 'Dados trabalhistas' },
+  { id: 'beneficios', label: 'Benefícios' },
+  { id: 'ferias', label: 'Férias' },
+  { id: 'exames', label: 'Exames e atestados' },
+  { id: 'escala', label: 'Escala e ponto' },
+  { id: 'dependentes', label: 'Dependentes' },
+  { id: 'documentos', label: 'Documentos' },
 ]
 
 export const isPjOuAutonomo = (tipo: string | null | undefined) => tipo === 'pj' || tipo === 'autonomo'
 
-/** Seções que se aplicam (PJ/autônomo não têm datas trabalhistas) — iguais no cadastro, na ficha e na edição */
-export function secoesVisiveis(tipo: string | null | undefined) {
+/** Só com a pessoa já cadastrada (mostram o que vem dos outros módulos) */
+const SO_NA_FICHA: SecaoId[] = ['ferias', 'exames', 'dependentes']
+/** Trabalhistas: não se aplicam a PJ/autônomo */
+const SO_CLT: SecaoId[] = ['beneficios', 'ferias', 'exames', 'dependentes']
+
+/** Seções que se aplicam, conforme a forma de contratação e se é o cadastro (etapas) ou a ficha (abas) */
+export function secoesVisiveis(tipo: string | null | undefined, cadastro = false) {
+  const pj = isPjOuAutonomo(tipo)
   return SECOES
-    .filter((s) => !(s.id === 'datas' && isPjOuAutonomo(tipo)))
-    .map((s) => (s.id === 'cargo' && isPjOuAutonomo(tipo) ? { ...s, label: 'Contrato e valores' } : s))
+    .filter((s) => !(pj && SO_CLT.includes(s.id)) && !(cadastro && SO_NA_FICHA.includes(s.id)))
+    // PJ/autônomo: não registra ponto; no cadastro, a aba ficaria vazia (o acesso sai ao finalizar)
+    .filter((s) => !(s.id === 'escala' && pj && cadastro))
+    .map((s) => (!pj ? s : s.id === 'trabalho' ? { ...s, label: 'Dados do contrato' } : s.id === 'escala' ? { ...s, label: 'Acesso ao sistema' } : s))
 }
 
-export const isSecaoId = (v: string | null | undefined): v is SecaoId => SECOES.some((s) => s.id === v)
+/** Aceita também os nomes antigos das abas (links já existentes) */
+const ANTIGAS: Record<string, SecaoId> = { identificacao: 'dados', cargo: 'trabalho', datas: 'trabalho', documentacao: 'dados', arquivos: 'documentos' }
+export const secaoDe = (v: string | null | undefined): SecaoId | undefined =>
+  SECOES.some((s) => s.id === v) ? (v as SecaoId) : v ? ANTIGAS[v] : undefined
 
 /** Extensão → tipo do arquivo (para o visualizador) */
 export function tipoPorCaminho(path: string) {
@@ -184,12 +192,10 @@ export type Valores = {
   salario: string
   /** '' = igual ao cargo */
   adicional_risco: string
-  plano_saude: boolean
   cnpj: string
   servico: string
   valor_servico: string
   data_admissao: string
-  status_contrato: string
   fim_experiencia_1: string
   fim_experiencia_2: string
   vcto_ferias: string
@@ -230,12 +236,10 @@ export function valoresIniciais(e: Employee | null): Valores {
     grau_instrucao: e?.grau_instrucao ? labelDe(GRAU_OPTIONS, e.grau_instrucao) : '',
     salario: valorBr(e?.salario),
     adicional_risco: e?.adicional_risco ?? '',
-    plano_saude: e?.plano_saude ?? false,
     cnpj: e?.cnpj ? maskCnpj(e.cnpj) : '',
     servico: e?.servico ?? '',
     valor_servico: valorBr(e?.valor_servico),
     data_admissao: e?.data_admissao ?? '',
-    status_contrato: e?.status_contrato ?? '',
     fim_experiencia_1: e?.fim_experiencia_1 ?? '',
     fim_experiencia_2: e?.fim_experiencia_2 ?? '',
     vcto_ferias: e?.vcto_ferias ?? '',

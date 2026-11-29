@@ -53,11 +53,12 @@ const s = StyleSheet.create({
 })
 
 function Marca({ c, cor }: { c: CelulaExport; cor: string }) {
-  const estilo = c.foraDaEscala
+  const estilo = c.ferias ? { backgroundColor: CORES_ESCALA.ferias }
+    : c.foraDaEscala
     ? { backgroundColor: CORES_ESCALA.foraFundo, borderWidth: 0.75, borderColor: CORES_ESCALA.foraTexto }
     : c.tipo === 'folga' ? { backgroundColor: cor } : {}
-  const corTexto = c.foraDaEscala ? CORES_ESCALA.foraTexto : c.tipo === 'folga' ? '#FFFFFF' : C.sub
-  const forte = c.foraDaEscala || c.tipo === 'folga'
+  const corTexto = c.ferias ? '#FFFFFF' : c.foraDaEscala ? CORES_ESCALA.foraTexto : c.tipo === 'folga' ? '#FFFFFF' : C.sub
+  const forte = c.ferias || c.foraDaEscala || c.tipo === 'folga'
   return (
     <View style={[s.marca, estilo, { height: 15 }]}>
       <Text style={[s.marcaTexto, { color: corTexto, fontFamily: forte ? 'Helvetica-Bold' : 'Helvetica' }]}>{textoCelula(c)}</Text>
@@ -99,12 +100,12 @@ export function QuadroEscalaPdf({ company, q }: { company: Company | null; q: Qu
         <View style={[s.linhaTitulos, { backgroundColor: cor }]} fixed>
           <View style={[s.pessoa, { width: larguraPessoa }]}><Text style={[s.thTexto, { textAlign: 'left', color: corTitulos }]}>Pessoa</Text></View>
           {q.colunas.map((d) => (
-            <View key={d.date} style={[s.thDia, d.feriado ? { backgroundColor: feriadoForte } : {}]}>
-              <Text style={[s.thSub, { color: d.feriado ? corTitulosFeriado : corTitulos }]}>{SEMANA_CURTA[diaDaSemana(d.date)].slice(0, 1)}</Text>
-              <Text style={[s.thTexto, { color: d.feriado ? corTitulosFeriado : corTitulos }]}>{d.date.slice(8)}</Text>
+            <View key={d.date} style={[s.thDia, d.feriado || d.domingo ? { backgroundColor: feriadoForte } : {}]}>
+              <Text style={[s.thSub, { color: d.feriado || d.domingo ? corTitulosFeriado : corTitulos }]}>{SEMANA_CURTA[diaDaSemana(d.date)].slice(0, 1)}</Text>
+              <Text style={[s.thTexto, { color: d.feriado || d.domingo ? corTitulosFeriado : corTitulos }]}>{d.date.slice(8)}</Text>
             </View>
           ))}
-          <View style={[s.folgas, { width: larguraFolgas }]}><Text style={[s.thTexto, { color: corTitulos }]}>Folgas</Text></View>
+          <View style={[s.folgas, { width: larguraFolgas }]}><Text style={[s.thTexto, { color: corTitulos }]}>Trab.</Text></View>
         </View>
 
         {q.linhas.length === 0 && <Text style={s.vazio}>Ninguém no quadro neste período.</Text>}
@@ -112,7 +113,7 @@ export function QuadroEscalaPdf({ company, q }: { company: Company | null; q: Qu
         {q.linhas.map((l, n) => (
           // O título do grupo fica na mesma página que a primeira pessoa
           <View key={n} wrap={false}>
-            {l.grupo !== q.linhas[n - 1]?.grupo && (
+            {!!l.grupo && l.grupo !== q.linhas[n - 1]?.grupo && (
               <View style={s.grupo}><Text style={[s.grupoTexto, { color: cor }]}>{rotuloGrupo(q.linhas, l.grupo)}</Text></View>
             )}
             <View style={s.linha}>
@@ -125,7 +126,7 @@ export function QuadroEscalaPdf({ company, q }: { company: Company | null; q: Qu
                   <Marca c={c} cor={cor} />
                 </View>
               ))}
-              <View style={[s.folgas, { width: larguraFolgas }]}><Text style={s.folgasTexto}>{l.folgas}</Text></View>
+              <View style={[s.folgas, { width: larguraFolgas }]}><Text style={s.folgasTexto}>{l.trabalhados}</Text></View>
             </View>
           </View>
         ))}

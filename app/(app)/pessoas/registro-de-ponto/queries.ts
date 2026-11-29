@@ -19,6 +19,20 @@ export type TimeRecord = {
   }
 }
 
+/** Registros entre duas datas (período com dia de corte) */
+export async function getTimeRecordsEntre(companyId: string, inicio: string, fim: string): Promise<TimeRecord[]> {
+  const { data, error } = await createAdminClient()
+    .from('time_records')
+    .select('id, company_id, employee_id, data, batidas, horas_extras, tipo, observacao, created_at, localizacao, employee:employees(nome, cargo)')
+    .eq('company_id', companyId)
+    .gte('data', inicio)
+    .lte('data', fim)
+    .order('data', { ascending: false })
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as unknown as TimeRecord[]
+}
+
 export async function getTimeRecords(
   companyId: string,
   ano: number,

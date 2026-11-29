@@ -19,9 +19,9 @@ export type DocDependenteKey =
 
 export const ROTULO_DOC_DEPENDENTE: Record<DocDependenteKey, string> = {
   cpf: 'CPF',
-  rg: 'RG',
+  rg: 'Identidade',
   certidao_nascimento: 'Certidão de nascimento',
-  rg_ou_certidao: 'RG ou certidão de nascimento',
+  rg_ou_certidao: 'Identidade ou certidão de nascimento',
   vacinacao: 'Cartão de vacinação',
   escolar: 'Comprovante de frequência escolar',
   invalidez: 'Atestado de invalidez',
@@ -72,7 +72,7 @@ export function docsDoDependente(d: Pick<DependenteInput, 'parentesco' | 'nascim
     lista.push(d.parentesco === 'conjuge' ? doc('casamento', true) : doc('uniao_estavel', true))
     if (d.invalido) lista.push(doc('dependencia', true, 'Laudo médico da incapacidade'))
   } else if (d.parentesco === 'outro') {
-    lista.push(doc('rg_ou_certidao', true, 'RG se já tiver; senão, a certidão de nascimento'))
+    lista.push(doc('rg_ou_certidao', true, 'Identidade se já tiver; senão, a certidão de nascimento'))
     lista.push(doc('guarda', true))
     lista.push(doc('dependencia', d.invalido, d.invalido ? 'Laudo médico da incapacidade' : 'Se houver'))
   } else {

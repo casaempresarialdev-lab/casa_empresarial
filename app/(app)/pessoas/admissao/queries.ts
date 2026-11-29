@@ -7,6 +7,8 @@ import { ETAPA_FINAL, montarEtapas, type Etapa } from './etapas'
 
 export type EmAdmissao = Employee & {
   admissao_em_espera?: boolean
+  /** Concluída pelo kanban (migration 20261126000115): fica na coluna "Finalizado" para consulta */
+  admissao_finalizada_em?: string | null
   /** Vaga de origem; sem vaga = admissão direta */
   vaga: { id: string; titulo: string } | null
   /** Benefícios vinculados, em texto (para a carta proposta) */
@@ -104,24 +106,38 @@ export async function getCartas(companyId: string, employeeIds: string[]): Promi
   return mapa
 }
 
-/** Quem está no kanban: em admissão e ainda não finalizado. Com employeeId, só essa pessoa (ficha de admissão). */
+/** Finalizadas que aparecem no kanban (as mais recentes) */
+const MAX_FINALIZADAS = 200
+
+/**
+ * Quem está no kanban: em admissão e, na coluna "Finalizado", as admissões concluídas pelo processo (para consulta).
+ * Com employeeId, só essa pessoa (ficha de admissão).
+ */
 export async function getAdmissaoEmployees(companyId: string, employeeId?: string): Promise<EmAdmissao[]> {
   const admin = createAdminClient()
-  const consulta = admin
-    .from('employees')
-    .select('*, employee_benefits(benefit:benefit_id(nome, valor, por_dia_trabalhado))')
-    .eq('company_id', companyId)
-    .eq('status', 'admissao')
-    .order('nome', { ascending: true })
-  const [{ data, error }, { data: candidaturas }] = await Promise.all([
-    employeeId ? consulta.eq('id', employeeId) : consulta,
+  const base = () => {
+    const q = admin
+      .from('employees')
+      .select('*, employee_benefits(benefit:benefit_id(nome, valor, por_dia_trabalhado))')
+      .eq('company_id', companyId)
+    return employeeId ? q.eq('id', employeeId) : q
+  }
+  const [andamento, finalizadas, { data: candidaturas }] = await Promise.all([
+    base().eq('status', 'admissao').order('nome', { ascending: true }),
+    // Sem a migration 20261126000115, a consulta falha e a coluna fica só com o aviso
+    base().not('admissao_finalizada_em', 'is', null).eq('admission_stage', ETAPA_FINAL)
+      .order('admissao_finalizada_em', { ascending: false }).limit(MAX_FINALIZADAS),
     admin
       .from('job_applications')
       .select('employee_id, vaga_id, job_openings(titulo)')
       .eq('company_id', companyId)
       .not('employee_id', 'is', null),
   ])
-  if (error) throw error
+  if (andamento.error) throw andamento.error
+  const data = [
+    ...(andamento.data ?? []).filter((e) => e.admission_stage !== ETAPA_FINAL),
+    ...(finalizadas.error ? [] : finalizadas.data ?? []),
+  ]
 
   const vagaPorFuncionario = new Map(
     ((candidaturas ?? []) as unknown as { employee_id: string; vaga_id: string; job_openings: { titulo: string } | null }[])
@@ -130,8 +146,7 @@ export async function getAdmissaoEmployees(companyId: string, employeeId?: strin
 
   type Vinculo = { benefit: { nome: string; valor: number; por_dia_trabalhado: boolean } | null }
 
-  return ((data ?? []) as unknown as (Omit<Employee, 'employee_benefits'> & { employee_benefits: Vinculo[] })[])
-    .filter((e) => e.admission_stage !== ETAPA_FINAL)
+  return (data as unknown as (Omit<Employee, 'employee_benefits'> & { employee_benefits: Vinculo[] })[])
     .map(({ employee_benefits, ...e }) => ({
       ...e,
       employee_benefits: [],
@@ -263,6 +278,9 @@ export type Exame = {
   resultado_observacoes?: string | null
   aso_path?: string | null
   resultado_por?: string | null
+  /** Guia padrão e documentos anexados ao encaminhamento (migration 20261126000113) */
+  enviar_guia?: boolean
+  anexos?: { path: string; nome: string }[]
 }
 
 /** Encaminhamentos de cada pessoa, do mais recente para o mais antigo */

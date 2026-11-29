@@ -101,6 +101,7 @@ export default async function AppLayout({
           perfilNome={acesso?.perfilNome ?? null}
           permissoes={acesso?.permissoes ?? null}
           atalhos={atalhos}
+          modoColaborador={(await cookies()).get('modo_colaborador')?.value === '1'}
         />
         <AppShell>
           <main className="relative flex-1 p-6 pt-16 md:pt-6">

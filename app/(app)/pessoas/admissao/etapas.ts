@@ -17,7 +17,7 @@ export const ETAPAS = [
   { key: 'registrar_resultado_exame', label: 'Registrar resultado do exame' },
   { key: 'enviar_contabilidade', label: 'Enviar para contabilidade' },
   { key: 'aguardar_contabilidade', label: 'Aguardando contabilidade' },
-  { key: 'assinar_contrato', label: 'Assinar contrato' },
+  { key: 'assinar_contrato', label: 'Contrato' },
   { key: 'finalizado', label: 'Finalizado' },
 ] as const
 

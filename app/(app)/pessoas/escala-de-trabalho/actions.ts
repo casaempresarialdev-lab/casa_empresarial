@@ -70,7 +70,7 @@ export async function definirPadraoAction(companyId: string, dados: unknown) {
       data_referencia: ciclo ? (d.data_referencia ?? d.data_inicio) : null,
       ciclo_trabalho_dias: ciclo ? d.ciclo_trabalho_dias : null,
       ciclo_folga_dias: ciclo ? d.ciclo_folga_dias : null,
-      folga_patterns: [],
+      folga_patterns: ciclo ? [] : (d.folga_patterns ?? []),
     })))
     .select('id')
   if (error || !novas) return { error: error?.message ?? 'Não foi possível salvar o padrão.' }

@@ -13,6 +13,13 @@ export const padraoEscalaSchema = z.object({
   data_referencia: data.nullable().optional(),
   tipo_escala: z.enum(['semanal', 'ciclo']),
   dias_folga: z.array(z.number().int().min(0).max(6)),
+  /** Folgas que se repetem a cada N semanas (ex.: domingo a cada 3 semanas), a partir da primeira folga */
+  folga_patterns: z.array(z.object({
+    tipo: z.literal('intervalo_semanas'),
+    dia: z.number().int().min(0).max(6),
+    intervalo: z.number().int().min(2).max(12),
+    data_ref: data,
+  })).max(14).optional(),
   ciclo_trabalho_dias: z.number().int().min(1).max(60).nullable(),
   ciclo_folga_dias: z.number().int().min(1).max(60).nullable(),
   hora_entrada: hora,

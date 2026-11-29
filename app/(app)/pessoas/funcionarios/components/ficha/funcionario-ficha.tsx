@@ -10,6 +10,7 @@ import { FotoPicker } from '@/components/ui/foto-picker'
 import { Stepper, Tabs } from '@/components/ui/form-steps'
 import { FileViewer, triggerDownload, type ViewerFile } from '@/components/ui/file-viewer'
 import { DependentesFicha } from './dependentes-ficha'
+import { EscalaResumo, ExamesFicha, FeriasFicha } from './ficha-extras'
 import { toast } from '@/lib/toast'
 import { ROTULO_ADICIONAL } from '@/lib/folha/config'
 import { ADICIONAIS_CARGO } from '@/lib/validations/folha'
@@ -19,10 +20,11 @@ import {
 } from '../../actions'
 import type { Employee } from '../../queries'
 import type { CompanyBenefit } from '../../../beneficios/queries'
+import type { Company } from '../../../../empresa/queries'
 import { CampoCargo } from '../../../../empresa/estrutura/components/campo-cargo'
 import type { CargoOpcao } from '../../../../empresa/estrutura/tipos'
 import {
-  ARQUIVOS, arquivoVisivel, CONTRATO_OPTIONS, GRAU_OPTIONS, STATUS_OPTIONS, STATUS_OPTIONS_PJ, TIPO_OPTIONS,
+  ARQUIVOS, arquivoVisivel, GRAU_OPTIONS, STATUS_OPTIONS, STATUS_OPTIONS_PJ, TIPO_OPTIONS,
   addDays, fmtDate, fmtMoney, isPjOuAutonomo, labelDe, maskCnpj, maskCpf, maskMoeda, maskTelefone, secoesVisiveis,
   tipoPorCaminho, valoresIniciais, valoresParaFormData,
   type ArquivoKey, type SecaoId, type Valores,
@@ -125,6 +127,8 @@ interface Props {
   employee: Employee | null
   companyId: string
   companyBenefits: CompanyBenefit[]
+  /** Empresa (cabeçalho do recibo de férias) */
+  company?: Company | null
   /** Cargos da Estrutura (cadastro e edição) */
   cargos?: CargoOpcao[]
   /** Cadastro: campos que já vêm preenchidos (ex.: da vaga escolhida) */
@@ -150,7 +154,7 @@ interface Props {
 // Ficha do funcionário: etapas no cadastro (admissão), abas na visualização e na edição.
 // Visualização e edição têm a mesma apresentação; na edição os campos ficam abertos.
 export function FuncionarioFicha({
-  modo, employee, companyId, companyBenefits, cargos = [], iniciais, travados = [], vagaId, fotoUrl = null, abaInicial, onAbaChange, podeGerenciar = true,
+  modo, employee, companyId, companyBenefits, company = null, cargos = [], iniciais, travados = [], vagaId, fotoUrl = null, abaInicial, onAbaChange, podeGerenciar = true,
   acoes, onCancel, onSaved, onCreated,
 }: Props) {
   const router = useRouter()
@@ -180,8 +184,8 @@ export function FuncionarioFicha({
   const [concedendo, setConcedendo] = useState(false)
 
   // Seções conforme a forma de contratação
-  const secoes = secoesVisiveis(v.tipo_contrato)
-  const [aba, setAba] = useState<SecaoId>(() => (abaInicial && secoes.some((s) => s.id === abaInicial) ? abaInicial : 'identificacao'))
+  const secoes = secoesVisiveis(v.tipo_contrato, cadastro)
+  const [aba, setAba] = useState<SecaoId>(() => (abaInicial && secoes.some((s) => s.id === abaInicial) ? abaInicial : 'dados'))
   const idx = Math.max(0, secoes.findIndex((s) => s.id === aba))
   const atual = secoes[idx].id
   const ultima = idx === secoes.length - 1
@@ -205,15 +209,16 @@ export function FuncionarioFicha({
   type Problema = { aba: SecaoId; campos: string[]; mensagem: string }
 
   function validar(secao: SecaoId): Problema | null {
-    if (secao === 'identificacao') {
-      const obrig: (keyof Valores)[] = cadastro ? ['tipo_contrato', 'nome', 'telefone', 'email'] : ['tipo_contrato', 'nome']
+    if (secao === 'dados') {
+      const obrig: (keyof Valores)[] = cadastro ? ['nome', 'telefone', 'email'] : ['nome']
       const vazios = obrig.filter((k) => !String(v[k]).trim())
       if (vazios.length) return { aba: secao, campos: vazios, mensagem: 'Preencha os campos obrigatórios.' }
       if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) return { aba: secao, campos: ['email'], mensagem: 'Informe um e-mail válido.' }
       const cpf = v.cpf.replace(/\D/g, '')
       if (cpf && cpf.length !== 11) return { aba: secao, campos: ['cpf'], mensagem: 'O CPF precisa ter 11 dígitos.' }
     }
-    if (secao === 'cargo' && ehPj) {
+    if (secao === 'trabalho' && !v.tipo_contrato) return { aba: secao, campos: ['tipo_contrato'], mensagem: 'Escolha a forma de contratação.' }
+    if (secao === 'trabalho' && ehPj) {
       const cnpj = v.cnpj.replace(/\D/g, '')
       if (cnpj && cnpj.length !== 14) return { aba: secao, campos: ['cnpj'], mensagem: 'O CNPJ precisa ter 14 dígitos.' }
     }
@@ -335,182 +340,84 @@ export function FuncionarioFicha({
   // ── Render das seções ──
   const cls = (k: string) => invalid.has(k)
 
-  function secaoIdentificacao() {
+  function blocoFoto() {
+    const fotoSalva = !!employee?.foto_path && !removidos.foto
+    return leitura ? (
+      <span className="w-28 h-28 rounded-full overflow-hidden flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--color-brand-light)', color: 'var(--color-brand)' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {fotoUrl ? <img src={fotoUrl} alt={v.nome} className="w-full h-full object-cover" /> : <Icon name="user" size={44} />}
+      </span>
+    ) : (
+      <div className="self-start">
+        <FotoPicker
+          preview={fotoPreview}
+          alt={`Foto de ${v.nome || 'funcionário'}`}
+          onPick={(file) => {
+            setArquivosNovos((p) => ({ ...p, foto: file }))
+            setRemovidos((p) => ({ ...p, foto: false }))
+            setFotoPreview(URL.createObjectURL(file))
+          }}
+          onRemove={() => {
+            setArquivosNovos((p) => ({ ...p, foto: undefined }))
+            if (fotoSalva) setRemovidos((p) => ({ ...p, foto: true }))
+            setFotoPreview(null)
+          }}
+        />
+      </div>
+    )
+  }
+
+  // Dados pessoais: foto, identificação, contato, documentos pessoais e trabalhistas e banco
+  function secaoDados() {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-6">
         {cadastro && (
           <Aviso>
-            Para começar, basta a <strong>forma de contratação</strong>, o <strong>nome</strong>, o <strong>telefone</strong> e o{' '}
-            <strong>e-mail</strong>. Ao concluir, você recebe um link para o próprio funcionário preencher os demais dados.
+            Para começar, basta o <strong>nome</strong>, o <strong>telefone</strong> e o <strong>e-mail</strong>, e a <strong>forma de contratação</strong> na etapa seguinte.
+            Ao concluir, você recebe um link para o próprio funcionário preencher os demais dados.
           </Aviso>
         )}
-        <Grade>
-          <Campo label="Nome completo *" valor={v.nome} duplo>
-            <Input label="Nome completo *" value={v.nome} onChange={(e) => set('nome')(e.target.value.toUpperCase())}
-              placeholder="NOME COMPLETO" invalid={cls('nome')} />
-          </Campo>
-          <Campo label="Forma de contratação *" valor={labelDe(TIPO_OPTIONS, v.tipo_contrato)}>
-            <Select label="Forma de contratação *" options={TIPO_OPTIONS} placeholder="Selecionar..." value={v.tipo_contrato}
-              onChange={txt('tipo_contrato')} invalid={cls('tipo_contrato')} disabled={travado('tipo_contrato')} />
-          </Campo>
-          <Campo label="CPF" valor={v.cpf}>
-            <Input label="CPF" value={v.cpf} onChange={(e) => set('cpf')(maskCpf(e.target.value))} placeholder="000.000.000-00" inputMode="numeric" invalid={cls('cpf')} />
-          </Campo>
-          <Campo label="RG" valor={v.rg}>
-            <Input label="RG" value={v.rg} onChange={txt('rg')} placeholder="RG" />
-          </Campo>
-          <Campo label="Data de nascimento" valor={fmtDate(v.nascimento)}>
-            <Input label="Data de nascimento" type="date" value={v.nascimento} onChange={txt('nascimento')} />
-          </Campo>
-          <Campo label={cadastro ? 'Telefone *' : 'Telefone'} valor={v.telefone}>
-            <Input label={cadastro ? 'Telefone *' : 'Telefone'} value={v.telefone} onChange={(e) => set('telefone')(maskTelefone(e.target.value))}
-              placeholder="(00) 00000-0000" inputMode="tel" invalid={cls('telefone')} />
-          </Campo>
-          <Campo label={cadastro ? 'E-mail *' : 'E-mail'} valor={v.email}>
-            <Input label={cadastro ? 'E-mail *' : 'E-mail'} type="email" value={v.email} onChange={txt('email')} placeholder="email@exemplo.com" invalid={cls('email')} />
-          </Campo>
-        </Grade>
-      </div>
-    )
-  }
-
-  function secaoCargo() {
-    if (pj) {
-      return (
-        <Grade>
-          {ehPj && (
-            <Campo label="CNPJ" valor={v.cnpj}>
-              <Input label="CNPJ" value={v.cnpj} onChange={(e) => set('cnpj')(maskCnpj(e.target.value))} placeholder="00.000.000/0001-00" inputMode="numeric" invalid={cls('cnpj')} />
-            </Campo>
-          )}
-          <Campo label="Serviço prestado" valor={v.servico} duplo>
-            <Input label="Serviço prestado" value={v.servico} onChange={txt('servico')} placeholder="Ex.: Consultoria de TI, limpeza…" />
-          </Campo>
-          <Campo label="Valor do contrato (R$)" valor={fmtMoney(v.valor_servico)}>
-            <Input label="Valor do contrato (R$)" value={v.valor_servico} onChange={(e) => set('valor_servico')(maskMoeda(e.target.value))} placeholder="0,00" inputMode="numeric" disabled={travado('valor_servico')} />
-          </Campo>
-          <Campo label="Data de início" valor={fmtDate(v.data_admissao)}>
-            <Input label="Data de início" type="date" value={v.data_admissao} onChange={txt('data_admissao')} />
-          </Campo>
-          <Campo label="Status" valor={labelDe(STATUS_OPTIONS, v.status)}>
-            <Select label="Status" options={STATUS_OPTIONS_PJ} value={STATUS_OPTIONS_PJ.some((o) => o.value === v.status) ? v.status : ''}
-              placeholder="Selecionar..." onChange={txt('status')} />
-          </Campo>
-        </Grade>
-      )
-    }
-    return (
-      <div className="flex flex-col gap-6">
-        <Bloco titulo="Cargo">
-          <Grade>
-            <Campo label="Cargo" valor={v.cargo}>
-              {travado('cargo')
-                ? <Input label="Cargo" value={v.cargo} disabled readOnly />
-                : <CampoCargo cargos={cargos} value={v.position_id} onChange={(c) => setV((prev) => ({ ...prev, position_id: c?.id ?? '', cargo: c?.nome ?? '', departamento: c?.departamento ?? '' }))} />}
-            </Campo>
-            <Campo label="Departamento" valor={v.departamento}>
-              <Input label="Departamento" value={v.departamento} disabled readOnly hint="Vem do cargo." />
-            </Campo>
-            <Campo label="Local de trabalho" valor={v.local_trabalho}>
-              <Input label="Local de trabalho" value={v.local_trabalho} onChange={txt('local_trabalho')} placeholder="Ex.: Matriz" disabled={travado('local_trabalho')} />
-            </Campo>
-            <Campo label="Status" valor={labelDe(STATUS_OPTIONS, v.status)}>
-              <Select label="Status" options={STATUS_OPTIONS} value={v.status} onChange={txt('status')} />
-            </Campo>
-            <Campo label="Grau de instrução" valor={labelDe(GRAU_OPTIONS, v.grau_instrucao)}>
-              <Select label="Grau de instrução" options={GRAU_OPTIONS} placeholder="Selecionar..." value={v.grau_instrucao} onChange={txt('grau_instrucao')} />
-            </Campo>
-          </Grade>
-        </Bloco>
-        <Bloco titulo="Remuneração" descricao="Vale-alimentação e vale-transporte são vinculados na aba Benefícios e acessos.">
-          <Grade>
-            <Campo label="Salário bruto (R$)" valor={fmtMoney(v.salario)}>
-              <Input label="Salário bruto (R$)" value={v.salario} onChange={(e) => set('salario')(maskMoeda(e.target.value))} placeholder="0,00" inputMode="numeric" disabled={travado('salario')} />
-            </Campo>
-            {!pj && (() => {
-              const doCargo = cargos.find((c) => c.id === v.position_id)?.adicional ?? 'nenhum'
-              const opcoes = [
-                { value: '', label: `Igual ao cargo (${ROTULO_ADICIONAL[doCargo]})` },
-                ...ADICIONAIS_CARGO.map((a) => ({ value: a, label: ROTULO_ADICIONAL[a] })),
-              ]
-              return (
-                <Campo label="Adicional de risco" valor={labelDe(opcoes, v.adicional_risco)}>
-                  <div className="flex flex-col gap-1">
-                    <Select label="Adicional de risco" options={opcoes} value={v.adicional_risco} onChange={txt('adicional_risco')} />
-                    <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Mude só se o laudo apontar algo diferente do cargo.</span>
-                  </div>
+        <Bloco titulo="Identificação">
+          <div className="flex flex-col sm:flex-row gap-5">
+            {blocoFoto()}
+            <div className="flex-1 min-w-0">
+              <Grade>
+                <Campo label="Nome completo *" valor={v.nome} duplo>
+                  <Input label="Nome completo *" value={v.nome} onChange={(e) => set('nome')(e.target.value.toUpperCase())}
+                    placeholder="NOME COMPLETO" invalid={cls('nome')} />
                 </Campo>
-              )
-            })()}
-            <Campo label="Plano de saúde" valor={v.plano_saude ? 'Sim' : 'Não'}>
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>Plano de saúde</span>
-                <div className="h-10 flex items-center"><Toggle value={v.plano_saude} onChange={set('plano_saude')} label={v.plano_saude ? 'Sim' : 'Não'} /></div>
-              </div>
-            </Campo>
-          </Grade>
+                <Campo label="Data de nascimento" valor={fmtDate(v.nascimento)}>
+                  <Input label="Data de nascimento" type="date" value={v.nascimento} onChange={txt('nascimento')} />
+                </Campo>
+                <Campo label="CPF" valor={v.cpf}>
+                  <Input label="CPF" value={v.cpf} onChange={(e) => set('cpf')(maskCpf(e.target.value))} placeholder="000.000.000-00" inputMode="numeric" invalid={cls('cpf')} />
+                </Campo>
+                <Campo label="Identidade" valor={v.rg}>
+                  <Input label="Identidade" value={v.rg} onChange={txt('rg')} placeholder="Número" />
+                </Campo>
+                <Campo label="Grau de instrução" valor={labelDe(GRAU_OPTIONS, v.grau_instrucao)}>
+                  <Select label="Grau de instrução" options={GRAU_OPTIONS} placeholder="Selecionar..." value={v.grau_instrucao} onChange={txt('grau_instrucao')} />
+                </Campo>
+              </Grade>
+            </div>
+          </div>
         </Bloco>
-      </div>
-    )
-  }
-
-  function secaoDatas() {
-    const desligado = v.status === 'demitido' || v.status === 'inativo'
-    return (
-      <div className="flex flex-col gap-6">
-        <Bloco titulo="Admissão e contrato">
+        <Bloco titulo="Contato">
           <Grade>
-            <Campo label="Data de admissão" valor={fmtDate(v.data_admissao)}>
-              <Input label="Data de admissão" type="date" value={v.data_admissao} onChange={(e) => onAdmissao(e.target.value)} />
+            <Campo label={cadastro ? 'Telefone *' : 'Telefone'} valor={v.telefone}>
+              <Input label={cadastro ? 'Telefone *' : 'Telefone'} value={v.telefone} onChange={(e) => set('telefone')(maskTelefone(e.target.value))}
+                placeholder="(00) 00000-0000" inputMode="tel" invalid={cls('telefone')} />
             </Campo>
-            <Campo label="Status do contrato" valor={labelDe(CONTRATO_OPTIONS, v.status_contrato)}>
-              <Select label="Status do contrato" options={CONTRATO_OPTIONS} placeholder="Selecionar..." value={v.status_contrato} onChange={txt('status_contrato')} />
-            </Campo>
-            {(desligado || v.data_demissao) && (
-              <Campo label="Data de demissão" valor={fmtDate(v.data_demissao)}>
-                <Input label="Data de demissão" type="date" value={v.data_demissao} onChange={txt('data_demissao')} />
-              </Campo>
-            )}
-          </Grade>
-        </Bloco>
-        <Bloco titulo="Período de experiência" descricao={leitura ? 'Até 90 dias no total, em até dois períodos.' : 'Calculado a partir da admissão (45 + 45 dias). Ajuste se necessário.'}>
-          <Grade>
-            <Campo label="Fim do 1º período" valor={fmtDate(v.fim_experiencia_1)}>
-              <Input label="Fim do 1º período" type="date" value={v.fim_experiencia_1} onChange={txt('fim_experiencia_1')} />
-            </Campo>
-            <Campo label="Fim do 2º período" valor={fmtDate(v.fim_experiencia_2)}>
-              <Input label="Fim do 2º período" type="date" value={v.fim_experiencia_2} onChange={txt('fim_experiencia_2')} />
+            <Campo label={cadastro ? 'E-mail *' : 'E-mail'} valor={v.email} duplo>
+              <Input label={cadastro ? 'E-mail *' : 'E-mail'} type="email" value={v.email} onChange={txt('email')} placeholder="email@exemplo.com" invalid={cls('email')} />
             </Campo>
           </Grade>
         </Bloco>
-        <Bloco titulo="Férias e exames">
-          <Grade>
-            <Campo label="Vencimento de férias" valor={fmtDate(v.vcto_ferias)}>
-              <Input label="Vencimento de férias" type="date" value={v.vcto_ferias} onChange={txt('vcto_ferias')} hint={concederAte ? `Conceder até ${concederAte}` : undefined} />
-            </Campo>
-            <Campo label="Conceder férias até" valor={concederAte}>
-              <Input label="Conceder férias até" value={concederAte} disabled placeholder="Calculado pelo vencimento" />
-            </Campo>
-            <Campo label="Próximo exame periódico" valor={fmtDate(v.exame_periodico)}>
-              <Input label="Próximo exame periódico" type="date" value={v.exame_periodico} onChange={txt('exame_periodico')} />
-            </Campo>
-          </Grade>
-        </Bloco>
-      </div>
-    )
-  }
-
-  function secaoDocumentacao() {
-    return (
-      <div className="flex flex-col gap-6">
         {!pj && (
           <Bloco titulo="Documentos trabalhistas">
             <Grade>
               <Campo label="PIS / PASEP" valor={v.pis_pasep}>
                 <Input label="PIS / PASEP" value={v.pis_pasep} onChange={txt('pis_pasep')} placeholder="000.00000.00-0" />
-              </Campo>
-              <Campo label="Matrícula" valor={v.matricula}>
-                <Input label="Matrícula" value={v.matricula} onChange={txt('matricula')} placeholder="Nº funcional" />
               </Campo>
               <Campo label="Número da CTPS" valor={v.numero_ctps}>
                 <Input label="Número da CTPS" value={v.numero_ctps} onChange={txt('numero_ctps')} placeholder="Na CTPS digital, o CPF" />
@@ -526,9 +433,6 @@ export function FuncionarioFicha({
               </Campo>
               <Campo label="Certificado de reservista" valor={v.certificado_reservista}>
                 <Input label="Certificado de reservista" value={v.certificado_reservista} onChange={txt('certificado_reservista')} placeholder="Nº / categoria" />
-              </Campo>
-              <Campo label="Dependentes" valor={v.dependentes}>
-                <Input label="Dependentes" type="number" min={0} value={v.dependentes} onChange={txt('dependentes')} />
               </Campo>
             </Grade>
           </Bloco>
@@ -550,72 +454,216 @@ export function FuncionarioFicha({
             </Campo>
           </Grade>
         </Bloco>
-        {/* Dependentes informados na admissão (somente leitura) */}
-        {!pj && employee && (
-          <Bloco titulo="Dependentes" descricao="Informados na admissão. Para alterar, use “Preencher no painel” na ficha da admissão.">
-            <DependentesFicha employeeId={employee.id} />
-          </Bloco>
-        )}
+      </div>
+    )
+  }
+
+  // Dados trabalhistas: contratação, cargo, remuneração, admissão e experiência
+  function secaoTrabalho() {
+    const contratacao = (
+      <Campo label="Forma de contratação *" valor={labelDe(TIPO_OPTIONS, v.tipo_contrato)}>
+        <Select label="Forma de contratação *" options={TIPO_OPTIONS} placeholder="Selecionar..." value={v.tipo_contrato}
+          onChange={txt('tipo_contrato')} invalid={cls('tipo_contrato')} disabled={travado('tipo_contrato')} />
+      </Campo>
+    )
+    if (pj) {
+      return (
+        <Grade>
+          {contratacao}
+          {ehPj && (
+            <Campo label="CNPJ" valor={v.cnpj}>
+              <Input label="CNPJ" value={v.cnpj} onChange={(e) => set('cnpj')(maskCnpj(e.target.value))} placeholder="00.000.000/0001-00" inputMode="numeric" invalid={cls('cnpj')} />
+            </Campo>
+          )}
+          <Campo label="Serviço prestado" valor={v.servico} duplo>
+            <Input label="Serviço prestado" value={v.servico} onChange={txt('servico')} placeholder="Ex.: Consultoria de TI, limpeza…" />
+          </Campo>
+          <Campo label="Valor do contrato (R$)" valor={fmtMoney(v.valor_servico)}>
+            <Input label="Valor do contrato (R$)" value={v.valor_servico} onChange={(e) => set('valor_servico')(maskMoeda(e.target.value))} placeholder="0,00" inputMode="numeric" disabled={travado('valor_servico')} />
+          </Campo>
+          <Campo label="Data de início" valor={fmtDate(v.data_admissao)}>
+            <Input label="Data de início" type="date" value={v.data_admissao} onChange={txt('data_admissao')} />
+          </Campo>
+          <Campo label="Status" valor={labelDe(STATUS_OPTIONS, v.status)}>
+            <Select label="Status" options={STATUS_OPTIONS_PJ} value={STATUS_OPTIONS_PJ.some((o) => o.value === v.status) ? v.status : ''}
+              placeholder="Selecionar..." onChange={txt('status')} />
+          </Campo>
+        </Grade>
+      )
+    }
+    const desligado = v.status === 'demitido' || v.status === 'inativo'
+    const doCargo = cargos.find((c) => c.id === v.position_id)?.adicional ?? 'nenhum'
+    const opcoesAdicional = [
+      { value: '', label: `Igual ao cargo (${ROTULO_ADICIONAL[doCargo]})` },
+      ...ADICIONAIS_CARGO.map((a) => ({ value: a, label: ROTULO_ADICIONAL[a] })),
+    ]
+    return (
+      <div className="flex flex-col gap-6">
+        <Bloco titulo="Contratação e cargo">
+          <Grade>
+            {contratacao}
+            <Campo label="Cargo" valor={v.cargo}>
+              {travado('cargo')
+                ? <Input label="Cargo" value={v.cargo} disabled readOnly />
+                : <CampoCargo cargos={cargos} value={v.position_id} onChange={(c) => setV((prev) => ({ ...prev, position_id: c?.id ?? '', cargo: c?.nome ?? '', departamento: c?.departamento ?? '' }))} />}
+            </Campo>
+            <Campo label="Departamento" valor={v.departamento}>
+              <Input label="Departamento" value={v.departamento} disabled readOnly hint="Vem do cargo." />
+            </Campo>
+            <Campo label="Local de trabalho" valor={v.local_trabalho}>
+              <Input label="Local de trabalho" value={v.local_trabalho} onChange={txt('local_trabalho')} placeholder="Ex.: Matriz" disabled={travado('local_trabalho')} />
+            </Campo>
+            <Campo label="Status" valor={labelDe(STATUS_OPTIONS, v.status)}>
+              <Select label="Status" options={STATUS_OPTIONS} value={v.status} onChange={txt('status')} />
+            </Campo>
+            <Campo label="Matrícula eSocial" valor={v.matricula}>
+              <Input label="Matrícula eSocial" value={v.matricula} onChange={txt('matricula')} placeholder="Matrícula do vínculo" />
+            </Campo>
+          </Grade>
+        </Bloco>
+        <Bloco titulo="Remuneração" descricao="Vale-alimentação, vale-transporte, plano de saúde e outros benefícios ficam na aba Benefícios.">
+          <Grade>
+            <Campo label="Salário bruto (R$)" valor={fmtMoney(v.salario)}>
+              <Input label="Salário bruto (R$)" value={v.salario} onChange={(e) => set('salario')(maskMoeda(e.target.value))} placeholder="0,00" inputMode="numeric" disabled={travado('salario')} />
+            </Campo>
+            <Campo label="Adicional de risco" valor={labelDe(opcoesAdicional, v.adicional_risco)}>
+              <div className="flex flex-col gap-1">
+                <Select label="Adicional de risco" options={opcoesAdicional} value={v.adicional_risco} onChange={txt('adicional_risco')} />
+                <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Mude só se o laudo apontar algo diferente do cargo.</span>
+              </div>
+            </Campo>
+          </Grade>
+        </Bloco>
+        <Bloco titulo="Admissão e experiência" descricao={leitura ? 'Experiência de até 90 dias, prorrogável uma única vez.' : 'Calculado a partir da admissão. Ajuste se necessário.'}>
+          <Grade>
+            <Campo label="Data de admissão" valor={fmtDate(v.data_admissao)}>
+              <Input label="Data de admissão" type="date" value={v.data_admissao} onChange={(e) => onAdmissao(e.target.value)} />
+            </Campo>
+            <Campo label="Fim do 1º período" valor={fmtDate(v.fim_experiencia_1)}>
+              <Input label="Fim do 1º período" type="date" value={v.fim_experiencia_1} onChange={txt('fim_experiencia_1')} />
+            </Campo>
+            <Campo label="Fim da prorrogação" valor={fmtDate(v.fim_experiencia_2)}>
+              <Input label="Fim da prorrogação" type="date" value={v.fim_experiencia_2} onChange={txt('fim_experiencia_2')} />
+            </Campo>
+            {(desligado || v.data_demissao) && (
+              <Campo label="Data de demissão" valor={fmtDate(v.data_demissao)}>
+                <Input label="Data de demissão" type="date" value={v.data_demissao} onChange={txt('data_demissao')} />
+              </Campo>
+            )}
+          </Grade>
+        </Bloco>
       </div>
     )
   }
 
   function secaoBeneficios() {
     const vinculados = companyBenefits.filter((b) => v.benefit_ids.includes(b.id))
+    return (
+      <Bloco titulo="Benefícios" descricao={companyBenefits.length === 0 ? 'Nenhum benefício cadastrado. Crie o catálogo em Pessoas → Benefícios.' : 'Plano de saúde, vales e os demais benefícios do catálogo da empresa.'}>
+        {leitura ? (
+          vinculados.length ? (
+            <div className="flex flex-wrap gap-2">
+              {vinculados.map((b) => (
+                <span key={b.id} className="text-sm px-3 py-1.5 rounded-full" style={{ backgroundColor: 'var(--color-brand-light)', color: 'var(--color-brand)' }}>
+                  {b.nome} · {fmtMoney(b.valor)}{b.por_dia_trabalhado ? '/dia' : '/mês'}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Nenhum benefício vinculado.</p>
+          )
+        ) : companyBenefits.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {companyBenefits.map((b) => {
+              const marcado = v.benefit_ids.includes(b.id)
+              return (
+                <label key={b.id} className={`flex items-start gap-3 p-3 rounded-xl border transition-colors ${travado('benefit_ids') ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                  style={{ borderColor: marcado ? 'var(--color-brand)' : 'var(--color-card-border)', backgroundColor: marcado ? 'var(--color-brand-light)' : '#fff', opacity: travado('benefit_ids') && !marcado ? 0.5 : 1 }}>
+                  <input
+                    type="checkbox"
+                    checked={marcado}
+                    disabled={travado('benefit_ids')}
+                    onChange={(e) => set('benefit_ids')(e.target.checked ? [...v.benefit_ids, b.id] : v.benefit_ids.filter((id) => id !== b.id))}
+                    className="mt-0.5 w-4 h-4"
+                    style={{ accentColor: 'var(--color-brand)' }}
+                  />
+                  <span>
+                    <span className="block text-sm font-medium" style={{ color: 'var(--color-text-primary)' }}>{b.nome}</span>
+                    <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>{fmtMoney(b.valor)}{b.por_dia_trabalhado ? '/dia' : '/mês'}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        )}
+      </Bloco>
+    )
+  }
+
+  // Férias: os prazos (editáveis) e, da página de Férias, os períodos, as férias e os recibos
+  function secaoFerias() {
+    return (
+      <div className="flex flex-col gap-6">
+        <Bloco titulo="Prazos">
+          <Grade>
+            <Campo label="Vencimento de férias" valor={fmtDate(v.vcto_ferias)}>
+              <Input label="Vencimento de férias" type="date" value={v.vcto_ferias} onChange={txt('vcto_ferias')} hint={concederAte ? `Conceder até ${concederAte}` : undefined} />
+            </Campo>
+            <Campo label="Conceder férias até" valor={concederAte}>
+              <Input label="Conceder férias até" value={concederAte} disabled placeholder="Calculado pelo vencimento" />
+            </Campo>
+          </Grade>
+        </Bloco>
+        {employee && <FeriasFicha employeeId={employee.id} companyId={companyId} nome={employee.nome} admissao={employee.data_admissao} company={company} />}
+      </div>
+    )
+  }
+
+  // Exames e atestados: ASO admissional e demissional, periódicos (Segurança e Saúde) e ausências justificadas
+  function secaoExames() {
+    const abrirDoc = (key: ArquivoKey, label: string) => {
+      const salvo = caminho(key)
+      return salvo ? () => setViewTarget({ id: key, titulo: label, nome: `${label}.${salvo.split('.').pop()}`, tipo: tipoPorCaminho(salvo) }) : null
+    }
+    return (
+      <div className="flex flex-col gap-6">
+        <Bloco titulo="Próximo exame periódico">
+          <Grade>
+            <Campo label="Data do próximo exame periódico" valor={fmtDate(v.exame_periodico)}>
+              <Input label="Data do próximo exame periódico" type="date" value={v.exame_periodico} onChange={txt('exame_periodico')} />
+            </Campo>
+          </Grade>
+        </Bloco>
+        {employee && (
+          <ExamesFicha
+            employeeId={employee.id}
+            documentos={[
+              { label: 'Exame admissional', abrir: abrirDoc('exame_admissional', 'Exame Admissional') },
+              { label: 'Exame demissional', abrir: abrirDoc('exame_demissional', 'Exame Demissional') },
+            ]}
+          />
+        )}
+      </div>
+    )
+  }
+
+  // Escala e ponto: a escala em vigor, se registra ponto e o acesso ao sistema
+  function secaoEscala() {
     const temAcesso = !!employee?.profile_id
     return (
       <div className="flex flex-col gap-6">
-        {!pj && (
-          <Bloco titulo="Benefícios" descricao={companyBenefits.length === 0 ? 'Nenhum benefício cadastrado. Crie o catálogo em Pessoas → Benefícios.' : undefined}>
-            {leitura ? (
-              vinculados.length ? (
-                <div className="flex flex-wrap gap-2">
-                  {vinculados.map((b) => (
-                    <span key={b.id} className="text-sm px-3 py-1.5 rounded-full" style={{ backgroundColor: 'var(--color-brand-light)', color: 'var(--color-brand)' }}>
-                      {b.nome} · {fmtMoney(b.valor)}{b.por_dia_trabalhado ? '/dia' : '/mês'}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Nenhum benefício vinculado.</p>
-              )
-            ) : companyBenefits.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {companyBenefits.map((b) => {
-                  const marcado = v.benefit_ids.includes(b.id)
-                  return (
-                    <label key={b.id} className={`flex items-start gap-3 p-3 rounded-xl border transition-colors ${travado('benefit_ids') ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-                      style={{ borderColor: marcado ? 'var(--color-brand)' : 'var(--color-card-border)', backgroundColor: marcado ? 'var(--color-brand-light)' : '#fff', opacity: travado('benefit_ids') && !marcado ? 0.5 : 1 }}>
-                      <input
-                        type="checkbox"
-                        checked={marcado}
-                        disabled={travado('benefit_ids')}
-                        onChange={(e) => set('benefit_ids')(e.target.checked ? [...v.benefit_ids, b.id] : v.benefit_ids.filter((id) => id !== b.id))}
-                        className="mt-0.5 w-4 h-4"
-                        style={{ accentColor: 'var(--color-brand)' }}
-                      />
-                      <span>
-                        <span className="block text-sm font-medium" style={{ color: 'var(--color-text-primary)' }}>{b.nome}</span>
-                        <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>{fmtMoney(b.valor)}{b.por_dia_trabalhado ? '/dia' : '/mês'}</span>
-                      </span>
-                    </label>
-                  )
-                })}
-              </div>
-            )}
+        {!pj && employee && (
+          <Bloco titulo="Escala de trabalho">
+            <EscalaResumo employeeId={employee.id} companyId={companyId} nome={employee.nome} cargo={employee.cargo} podeEditar={podeGerenciar} />
           </Bloco>
         )}
-
-        {!pj && (cadastro ? (
-          <Toggle value={v.pin_ativo} onChange={set('pin_ativo')} label="Registra ponto" />
-        ) : (
+        {!pj && (
           <Bloco titulo="Registro de ponto" descricao="O funcionário bate o ponto no sistema, confirmando com o PIN de segurança da conta dele.">
             {leitura
               ? <Grade><Campo label="Registra ponto" valor={v.pin_ativo ? 'Sim' : 'Não'}>{null}</Campo></Grade>
               : <Toggle value={v.pin_ativo} onChange={set('pin_ativo')} label="Registra ponto" />}
           </Bloco>
-        ))}
-
+        )}
         {!cadastro && <Bloco titulo="Acesso ao sistema" descricao="Com acesso, o funcionário entra no sistema como colaborador e vê os próprios dados.">
           {temAcesso ? (
             <p className="text-sm flex items-center gap-2" style={{ color: '#15803D' }}><Icon name="check" size={16} /> Tem acesso ao sistema.</p>
@@ -637,102 +685,95 @@ export function FuncionarioFicha({
     )
   }
 
-  function secaoArquivos() {
-    const fotoSalva = !!employee?.foto_path && !removidos.foto
+  function secaoDependentes() {
     return (
       <div className="flex flex-col gap-6">
-        <Bloco titulo="Foto">
-          {leitura ? (
-            <span className="w-32 h-32 rounded-full overflow-hidden flex items-center justify-center" style={{ backgroundColor: 'var(--color-brand-light)', color: 'var(--color-brand)' }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {fotoUrl ? <img src={fotoUrl} alt={v.nome} className="w-full h-full object-cover" /> : <Icon name="user" size={48} />}
-            </span>
-          ) : (
-            <div className="self-start">
-              <FotoPicker
-                preview={fotoPreview}
-                alt={`Foto de ${v.nome || 'funcionário'}`}
-                onPick={(file) => {
-                  setArquivosNovos((p) => ({ ...p, foto: file }))
-                  setRemovidos((p) => ({ ...p, foto: false }))
-                  setFotoPreview(URL.createObjectURL(file))
-                }}
-                onRemove={() => {
-                  setArquivosNovos((p) => ({ ...p, foto: undefined }))
-                  if (fotoSalva) setRemovidos((p) => ({ ...p, foto: true }))
-                  setFotoPreview(null)
-                }}
-              />
-            </div>
-          )}
+        <Bloco titulo="Imposto de renda">
+          <Grade>
+            <Campo label="Dependentes para o IR" valor={v.dependentes}>
+              <Input label="Dependentes para o IR" type="number" min={0} value={v.dependentes} onChange={txt('dependentes')} />
+            </Campo>
+          </Grade>
         </Bloco>
-
-        <Bloco titulo="Documentos" descricao={leitura ? undefined : 'Imagens (JPG, PNG) ou PDF, até 20 MB cada. Todos são opcionais.'}>
-          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {ARQUIVOS.filter((a) => arquivoVisivel(a, !!caminho(a.key))).map((a) => {
-              const salvo = caminho(a.key)
-              const novo = arquivosNovos[a.key]
-              const removido = !!removidos[a.key]
-              const tem = !!novo || (!!salvo && !removido)
-              const status = novo ? novo.name : removido ? 'Será removido ao salvar' : salvo ? 'Anexado' : 'Não anexado'
-              const abrir = salvo && !novo && !removido
-                ? () => setViewTarget({ id: a.key, titulo: a.label, nome: `${a.label}.${salvo.split('.').pop()}`, tipo: tipoPorCaminho(salvo) })
-                : undefined
-              return (
-                <li key={a.key} className="flex items-center gap-3 rounded-xl border px-3.5 py-3"
-                  style={{ borderColor: tem ? 'var(--color-brand)' : 'var(--color-card-border)', backgroundColor: tem ? 'var(--color-brand-light)' : '#fff' }}>
-                  <span className="shrink-0" style={{ color: tem ? 'var(--color-brand)' : 'var(--color-text-muted)' }}><Icon name="file" size={18} /></span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold truncate" style={{ color: 'var(--color-text-primary)' }}>{a.label}</p>
-                    <p className="text-xs truncate" style={{ color: removido ? '#B91C1C' : 'var(--color-text-muted)' }}>{status}</p>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {abrir && (
-                      <button type="button" onClick={abrir} className="p-1.5 rounded-lg hover:bg-white/70" style={{ color: 'var(--color-brand)' }} aria-label={`Visualizar ${a.label}`} title="Visualizar">
-                        <Icon name="eye" size={16} />
-                      </button>
-                    )}
-                    {!leitura && !('somenteLeitura' in a) && (
-                      novo ? (
-                        <button type="button" onClick={() => setArquivosNovos((p) => ({ ...p, [a.key]: undefined }))} className="text-xs font-medium px-2 py-1 rounded-lg hover:bg-white/70" style={{ color: '#B91C1C' }}>
-                          Cancelar
-                        </button>
-                      ) : removido ? (
-                        <button type="button" onClick={() => setRemovidos((p) => ({ ...p, [a.key]: false }))} className="text-xs font-medium px-2 py-1 rounded-lg hover:bg-white/70" style={{ color: 'var(--color-text-secondary)' }}>
-                          Desfazer
-                        </button>
-                      ) : (
-                        <>
-                          <label className="text-xs font-medium px-2 py-1 rounded-lg cursor-pointer hover:bg-white/70" style={{ color: 'var(--color-brand)' }}>
-                            {salvo ? 'Trocar' : 'Anexar'}
-                            <input type="file" accept="image/*,application/pdf" className="hidden"
-                              onChange={(e) => { escolherArquivo(a.key, e.target.files?.[0]); e.target.value = '' }} />
-                          </label>
-                          {salvo && (
-                            <button type="button" onClick={() => setRemovidos((p) => ({ ...p, [a.key]: true }))} className="p-1.5 rounded-lg hover:bg-white/70" style={{ color: '#B91C1C' }} aria-label={`Remover ${a.label}`} title="Remover">
-                              <Icon name="trash" size={16} />
-                            </button>
-                          )}
-                        </>
-                      )
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </Bloco>
+        {employee && (
+          <Bloco titulo="Dependentes informados" descricao="Informados na admissão, com os documentos. Para alterar, use “Preencher no painel” na ficha da admissão.">
+            <DependentesFicha employeeId={employee.id} />
+          </Bloco>
+        )}
       </div>
     )
   }
 
+  // Documentos: os arquivos anexados (a foto fica em Dados pessoais)
+  function secaoDocumentos() {
+    return (
+      <Bloco titulo="Documentos" descricao={leitura ? undefined : 'Imagens (JPG, PNG) ou PDF, até 20 MB cada. Todos são opcionais.'}>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {ARQUIVOS.filter((a) => arquivoVisivel(a, !!caminho(a.key))).map((a) => {
+            const salvo = caminho(a.key)
+            const novo = arquivosNovos[a.key]
+            const removido = !!removidos[a.key]
+            const tem = !!novo || (!!salvo && !removido)
+            const status = novo ? novo.name : removido ? 'Será removido ao salvar' : salvo ? 'Anexado' : 'Não anexado'
+            const abrir = salvo && !novo && !removido
+              ? () => setViewTarget({ id: a.key, titulo: a.label, nome: `${a.label}.${salvo.split('.').pop()}`, tipo: tipoPorCaminho(salvo) })
+              : undefined
+            return (
+              <li key={a.key} className="flex items-center gap-3 rounded-xl border px-3.5 py-3"
+                style={{ borderColor: tem ? 'var(--color-brand)' : 'var(--color-card-border)', backgroundColor: tem ? 'var(--color-brand-light)' : '#fff' }}>
+                <span className="shrink-0" style={{ color: tem ? 'var(--color-brand)' : 'var(--color-text-muted)' }}><Icon name="file" size={18} /></span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold truncate" style={{ color: 'var(--color-text-primary)' }}>{a.label}</p>
+                  <p className="text-xs truncate" style={{ color: removido ? '#B91C1C' : 'var(--color-text-muted)' }}>{status}</p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {abrir && (
+                    <button type="button" onClick={abrir} className="p-1.5 rounded-lg hover:bg-white/70" style={{ color: 'var(--color-brand)' }} aria-label={`Visualizar ${a.label}`} title="Visualizar">
+                      <Icon name="eye" size={16} />
+                    </button>
+                  )}
+                  {!leitura && !('somenteLeitura' in a) && (
+                    novo ? (
+                      <button type="button" onClick={() => setArquivosNovos((p) => ({ ...p, [a.key]: undefined }))} className="text-xs font-medium px-2 py-1 rounded-lg hover:bg-white/70" style={{ color: '#B91C1C' }}>
+                        Cancelar
+                      </button>
+                    ) : removido ? (
+                      <button type="button" onClick={() => setRemovidos((p) => ({ ...p, [a.key]: false }))} className="text-xs font-medium px-2 py-1 rounded-lg hover:bg-white/70" style={{ color: 'var(--color-text-secondary)' }}>
+                        Desfazer
+                      </button>
+                    ) : (
+                      <>
+                        <label className="text-xs font-medium px-2 py-1 rounded-lg cursor-pointer hover:bg-white/70" style={{ color: 'var(--color-brand)' }}>
+                          {salvo ? 'Trocar' : 'Anexar'}
+                          <input type="file" accept="image/*,application/pdf" className="hidden"
+                            onChange={(e) => { escolherArquivo(a.key, e.target.files?.[0]); e.target.value = '' }} />
+                        </label>
+                        {salvo && (
+                          <button type="button" onClick={() => setRemovidos((p) => ({ ...p, [a.key]: true }))} className="p-1.5 rounded-lg hover:bg-white/70" style={{ color: '#B91C1C' }} aria-label={`Remover ${a.label}`} title="Remover">
+                            <Icon name="trash" size={16} />
+                          </button>
+                        )}
+                      </>
+                    )
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </Bloco>
+    )
+  }
+
   const conteudo: Record<SecaoId, () => React.ReactNode> = {
-    identificacao: secaoIdentificacao,
-    cargo: secaoCargo,
-    datas: secaoDatas,
-    documentacao: secaoDocumentacao,
+    dados: secaoDados,
+    trabalho: secaoTrabalho,
     beneficios: secaoBeneficios,
-    arquivos: secaoArquivos,
+    ferias: secaoFerias,
+    exames: secaoExames,
+    escala: secaoEscala,
+    dependentes: secaoDependentes,
+    documentos: secaoDocumentos,
   }
 
   const labels = secoes.map((s) => s.label)

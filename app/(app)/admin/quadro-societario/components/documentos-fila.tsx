@@ -42,7 +42,7 @@ export function DocumentosFila({ queue, onChange, disabled, onEnter }: Props) {
       <FileDropZone
         onFiles={(files) => onChange([...queue, ...toQueueItems(files)])}
         maxBytes={MAX_DOC_BYTES}
-        hint="RG, CNH, comprovante de residência… (vários de uma vez)"
+        hint="Identidade, CNH, comprovante de residência… (vários de uma vez)"
       />
       {queue.length > 0 && (
         <ul className="flex flex-col gap-2">
@@ -54,7 +54,7 @@ export function DocumentosFila({ queue, onChange, disabled, onEnter }: Props) {
                   value={q.descricao}
                   onChange={(e) => onChange(queue.map((x) => (x.key === q.key ? { ...x, descricao: e.target.value } : x)))}
                   onKeyDown={onEnter && ((e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter() } })}
-                  placeholder="Descrição (ex: RG, Comprovante de residência)"
+                  placeholder="Descrição (ex: Identidade, Comprovante de residência)"
                   disabled={disabled}
                 />
                 <p className="text-xs mt-1 truncate" style={{ color: 'var(--color-text-muted)' }}>

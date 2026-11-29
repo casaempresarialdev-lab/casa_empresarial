@@ -30,6 +30,8 @@ interface Props {
   anotacoes: Anotacao[]
   exames: Exame[]
   clinicas: Clinica[]
+  guiaGeral: { path: string | null; nome: string | null }
+  emailsContabilidade: string
   ficha: Employee
   company: Company | null
   benefits: CompanyBenefit[]
@@ -38,7 +40,7 @@ interface Props {
 }
 
 // Ficha da rescisão. À esquerda, as etapas em sanfona: a atual e as que já têm dados. À direita, a linha do tempo.
-export function FichaRescisao({ rescisao: r, config, anotacoes, exames, clinicas, ficha, company, benefits, fotoUrl, companyId }: Props) {
+export function FichaRescisao({ rescisao: r, config, anotacoes, exames, clinicas, guiaGeral, emailsContabilidade, ficha, company, benefits, fotoUrl, companyId }: Props) {
   const router = useRouter()
   const [cancelando, setCancelando] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -162,7 +164,7 @@ export function FichaRescisao({ rescisao: r, config, anotacoes, exames, clinicas
               aberto={estaAberta('exame')}
               onAlternar={() => alternar('exame')}
             >
-              <ExameRescisao exames={exames} clinicas={clinicas} emailLigado={config.exame_notificar} temEmail={!!r.employee.email} naEtapa={na(R_EXAME) || na(R_RETORNO_EXAME)} companyId={companyId} rescisaoId={r.id} />
+              <ExameRescisao exames={exames} clinicas={clinicas} guiaGeral={guiaGeral} emailLigado={config.exame_notificar} temEmail={!!r.employee.email} naEtapa={na(R_EXAME) || na(R_RETORNO_EXAME)} companyId={companyId} rescisaoId={r.id} />
             </Accordion>
           )}
 
@@ -192,6 +194,7 @@ export function FichaRescisao({ rescisao: r, config, anotacoes, exames, clinicas
                 retornoEm={r.contabilidade_retorno_em}
                 companyId={companyId}
                 rescisaoId={r.id}
+                emailsContabilidade={emailsContabilidade}
               />
             </Accordion>
           )}

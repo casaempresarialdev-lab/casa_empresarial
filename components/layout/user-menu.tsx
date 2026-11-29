@@ -29,9 +29,11 @@ interface UserMenuProps {
   /** Perfil de acesso na empresa ativa: nome e itens liberados (null = tudo) */
   perfilNome?: string | null
   permissoes?: Permissoes
+  /** Acesso duplo (gestão e colaborador): o modo atual e a troca */
+  modo?: { colaborador: boolean; alternar: (colaborador: boolean) => void }
 }
 
-export function UserMenu({ userName, userEmail, userAvatar, companies = [], compact, onNavigate, perfilNome = null, permissoes = null }: UserMenuProps) {
+export function UserMenu({ userName, userEmail, userAvatar, companies = [], compact, onNavigate, perfilNome = null, permissoes = null, modo }: UserMenuProps) {
   const router = useRouter()
   const activeCompanyId = useAppStore((s) => s.activeCompanyId)
   const setActiveCompany = useAppStore((s) => s.setActiveCompany)
@@ -194,6 +196,20 @@ export function UserMenu({ userName, userEmail, userAvatar, companies = [], comp
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {modo && (
+            <div className="border-t py-2" style={{ borderColor: 'var(--color-bg-surface)' }}>
+              <button
+                type="button"
+                onClick={() => { setMenuOpen(false); modo.alternar(!modo.colaborador) }}
+                className="w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold hover:bg-[var(--color-brand-light)] transition-colors text-left"
+                style={{ color: 'var(--color-brand)' }}
+              >
+                <Icon name={modo.colaborador ? 'briefcase' : 'user'} size={16} />
+                {modo.colaborador ? 'Voltar para a gestão' : 'Sou colaborador'}
+              </button>
             </div>
           )}
 

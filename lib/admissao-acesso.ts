@@ -38,6 +38,16 @@ export async function criarAcessoFuncionario(admin: Admin, opcoes: {
     // Já tem conta: entra direto na empresa, sem criar senha
     const contaId = await findUserIdByEmail(admin, email)
     if (contaId) {
+      // A conta já faz parte da empresa (ex.: alguém que já usava o sistema): a ficha passa a ser dela,
+      // mantendo os perfis de acesso que ela já tem, desde que não esteja ligada à ficha de outra pessoa
+      const { data: membro } = await admin.from('company_members').select('id').eq('company_id', companyId).eq('profile_id', contaId).eq('status', 'active').maybeSingle()
+      if (membro) {
+        const { data: outra } = await admin.from('employees').select('nome').eq('company_id', companyId).eq('profile_id', contaId).neq('id', employeeId).maybeSingle()
+        if (outra) return `Acesso não ligado: a conta de ${email} já está ligada à ficha de ${outra.nome}.`
+        const { error } = await admin.from('employees').update({ profile_id: contaId }).eq('id', employeeId)
+        if (error) return `Acesso não ligado: ${error.message}`
+        return `A conta de ${email} já tinha acesso à empresa: a ficha foi ligada a ela, com os perfis que já tinha.`
+      }
       const r = await adicionarContaExistente(admin, { companyId, profileId: contaId, email, role: 'member', employeeId, perfilIds, appUrl })
       if ('error' in r) return `Acesso não enviado: ${r.error}`
       return 'emailEnviado' in r && r.emailEnviado ? `Acesso de Funcionário liberado e aviso enviado para ${email}.` : `Acesso de Funcionário liberado, mas o aviso para ${email} não foi enviado.`

@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { toast } from '@/lib/toast'
 import { FuncionarioFicha } from '../../components/ficha/funcionario-ficha'
 import { baixarFichaPdf } from '../../components/ficha/baixar-ficha-pdf'
@@ -37,7 +37,7 @@ const NA_EQUIPE = ['experiencia', 'ativo', 'ferias', 'afastado']
 // Ficha do funcionário: visualizar (abas, campos fechados) e editar (mesmas abas, campos abertos)
 export function FuncionarioPage({ modo, employee: emp, companyId, company, companyBenefits, cargos, fotoUrl, abaInicial, isColaboradorSelf, rescisaoAtivaId = null }: Props) {
   const router = useRouter()
-  const abaRef = useRef<SecaoId>(abaInicial ?? 'identificacao')
+  const abaRef = useRef<SecaoId>(abaInicial ?? 'dados')
   const [gerandoPdf, setGerandoPdf] = useState(false)
   const [meusDadosOpen, setMeusDadosOpen] = useState(false)
   const [iniciandoRescisao, setIniciandoRescisao] = useState(false)
@@ -54,11 +54,16 @@ export function FuncionarioPage({ modo, employee: emp, companyId, company, compa
   }
 
   async function exportarPdf() {
+    if (gerandoPdf) return
     setGerandoPdf(true)
     try {
-      await baixarFichaPdf({ employee: emp, company, benefits: companyBenefits, fotoUrl })
+      await toast.promise(baixarFichaPdf({ employee: emp, company, benefits: companyBenefits, fotoUrl }), {
+        loading: 'Gerando o PDF da ficha…',
+        success: 'PDF da ficha gerado.',
+        error: 'Não foi possível gerar o PDF da ficha.',
+      })
     } catch {
-      toast.error('Não foi possível gerar o PDF da ficha.')
+      // o toast já mostrou o erro
     } finally {
       setGerandoPdf(false)
     }
@@ -108,6 +113,7 @@ export function FuncionarioPage({ modo, employee: emp, companyId, company, compa
           employee={emp}
           companyId={companyId}
           companyBenefits={companyBenefits}
+          company={company}
           cargos={cargos}
           fotoUrl={fotoUrl}
           abaInicial={abaInicial}
@@ -121,14 +127,13 @@ export function FuncionarioPage({ modo, employee: emp, companyId, company, compa
               {!isColaboradorSelf && !rescisaoAtivaId && NA_EQUIPE.includes(emp.status) && (
                 <Button type="button" variant="ghost" onClick={() => setIniciandoRescisao(true)} style={{ color: '#B91C1C' }}>Iniciar rescisão</Button>
               )}
-              <Button type="button" variant="secondary" onClick={exportarPdf} loading={gerandoPdf}>
-                {!gerandoPdf && <Icon name="download" size={16} />}
-                Exportar PDF
-              </Button>
-              <Button type="button" onClick={editar}>
-                <Icon name="pencil" size={16} />
-                Editar
-              </Button>
+              <ActionMenu
+                label={`Ações de ${emp.nome}`}
+                items={[
+                  { icon: 'pencil', label: 'Editar', onClick: editar },
+                  { icon: 'download', label: 'Exportar PDF', onClick: exportarPdf, disabled: gerandoPdf },
+                ]}
+              />
             </>
           )}
           onCancel={voltarParaFicha}

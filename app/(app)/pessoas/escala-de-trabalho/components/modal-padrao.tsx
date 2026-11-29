@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
+import { MultiSelect } from '@/components/ui/multi-select'
 import { tipoDaRegra, type ScheduleRule } from '@/lib/escala/generate'
 import { somarDias } from '@/lib/escala/periodo'
 import { toast } from '@/lib/toast'
@@ -17,7 +18,6 @@ const SEMANA = [
   { dia: 5, rotulo: 'Sex' }, { dia: 6, rotulo: 'Sáb' }, { dia: 0, rotulo: 'Dom' },
 ]
 const INICIAIS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
-const ATALHOS_CICLO: [string, number, number][] = [['6x1', 6, 1], ['5x2', 5, 2], ['4x2', 4, 2], ['12x36', 1, 1], ['7x7', 7, 7], ['14x14', 14, 14], ['15x21', 15, 21]]
 const DIAS_PREVIA = 14
 const MAX_PREVIA = 56
 
@@ -81,7 +81,6 @@ export function ModalPadrao({ companyId, disponiveis, pessoa, atual, inicioSuger
 }) {
   const router = useRouter()
   const [marcados, setMarcados] = useState<string[]>(disponiveis?.length === 1 ? [disponiveis[0].id] : [])
-  const [busca, setBusca] = useState('')
   const [modo, setModo] = useState<Modo>(atual?.tipo_escala ?? 'ciclo')
   const [folgas, setFolgas] = useState<number[]>(atual?.dias_folga.length ? atual.dias_folga : [6, 0])
   const [trabalha, setTrabalha] = useState(atual?.ciclo_trabalho_dias ?? 6)
@@ -99,8 +98,6 @@ export function ModalPadrao({ companyId, disponiveis, pessoa, atual, inicioSuger
   const mantemCiclo = modo === 'ciclo' && atual?.tipo_escala === 'ciclo' && atual.ciclo_trabalho_dias === trabalha && atual.ciclo_folga_dias === folga
   const referencia = mantemCiclo ? atual.data_referencia : null
 
-  const q = busca.trim().toLowerCase()
-  const lista = (disponiveis ?? []).filter((p) => !q || p.nome.toLowerCase().includes(q))
 
   // Mostra ao menos um ciclo inteiro, para a folga de escalas longas aparecer
   const diasPrevia = modo === 'ciclo' ? Math.max(DIAS_PREVIA, Math.min(trabalha + folga, MAX_PREVIA)) : DIAS_PREVIA
@@ -159,25 +156,14 @@ export function ModalPadrao({ companyId, disponiveis, pessoa, atual, inicioSuger
     <Modal open onClose={() => { if (!salvando) onClose() }} title={pessoa ? 'Editar escala' : 'Adicionar colaborador'} description={pessoa?.nome}>
       <form onSubmit={salvar} noValidate className="flex flex-col gap-5">
         {disponiveis && (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium" style={corRotulo}>Colaboradores{marcados.length ? ` (${marcados.length})` : ''}</p>
-            {disponiveis.length > 6 && <Input aria-label="Pesquisar colaborador" placeholder="Pesquisar..." value={busca} onChange={(e) => setBusca(e.target.value)} />}
-            <div className="max-h-40 overflow-y-auto rounded-xl border divide-y" style={{ borderColor: 'var(--color-card-border)' }}>
-              {lista.length === 0 && <p className="px-3 py-3 text-sm" style={{ color: 'var(--color-text-muted)' }}>Ninguém encontrado.</p>}
-              {lista.map((p) => (
-                <label key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-gray-50" style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-primary)' }}>
-                  <input
-                    type="checkbox"
-                    checked={marcados.includes(p.id)}
-                    onChange={() => setMarcados((m) => (m.includes(p.id) ? m.filter((x) => x !== p.id) : [...m, p.id]))}
-                    style={{ accentColor: 'var(--color-brand)' }}
-                  />
-                  <span className="truncate">{p.nome}</span>
-                  {p.cargo && <span className="truncate text-xs ml-auto" style={{ color: 'var(--color-text-muted)' }}>{p.cargo}</span>}
-                </label>
-              ))}
-            </div>
-          </div>
+          <MultiSelect
+            label={`Colaboradores${marcados.length ? ` (${marcados.length})` : ''}`}
+            placeholder="Escolha um ou mais colaboradores"
+            options={[...disponiveis].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => ({ value: p.id, label: p.nome, detalhe: p.cargo }))}
+            value={marcados}
+            onChange={setMarcados}
+            vazio="Ninguém encontrado."
+          />
         )}
 
         <div className="flex gap-2">
@@ -186,16 +172,9 @@ export function ModalPadrao({ companyId, disponiveis, pessoa, atual, inicioSuger
         </div>
 
         {modo === 'ciclo' ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap gap-3">
-              <Contador rotulo="Trabalha (dias)" valor={trabalha} onChange={setTrabalha} />
-              <Contador rotulo="Folga (dias)" valor={folga} onChange={setFolga} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {ATALHOS_CICLO.map(([rotulo, t, f]) => (
-                <Opcao key={rotulo} ativa={trabalha === t && folga === f} onClick={() => { setTrabalha(t); setFolga(f) }}>{rotulo}</Opcao>
-              ))}
-            </div>
+          <div className="flex flex-wrap gap-3">
+            <Contador rotulo="Trabalha (dias)" valor={trabalha} onChange={setTrabalha} />
+            <Contador rotulo="Folga (dias)" valor={folga} onChange={setFolga} />
           </div>
         ) : (
           <div className="flex flex-wrap gap-1.5">
