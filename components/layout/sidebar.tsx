@@ -358,8 +358,8 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
               {comoColaborador ? (
                 <div className={cn('mb-3 rounded-xl px-3 py-2.5', hideWhenCollapsed)} style={{ backgroundColor: 'var(--color-brand-light)' }}>
                   <p className="text-xs font-semibold" style={{ color: 'var(--color-brand)' }}>Você está como colaborador</p>
-                  <button type="button" onClick={() => alternarModo(false)} className="mt-0.5 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--color-sidebar-text)' }}>
-                    Voltar para a gestão
+                  <button type="button" onClick={() => alternarModo(false)} className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--color-sidebar-text)' }}>
+                    <Icon name="swap" size={13} /> Voltar para a gestão
                   </button>
                 </div>
               ) : tituloSecao('SUA CASA', `${areaCount} ${areaCount === 1 ? 'ÁREA' : 'ÁREAS'}`, true)}

@@ -1,8 +1,16 @@
 // Ícones em linha (estilo Lucide), herdam a cor do texto
 
-export type IconName = 'grid' | 'file' | 'dollar' | 'users' | 'briefcase' | 'megaphone' | 'user' | 'wallet' | 'card' | 'folder' | 'camera' | 'settings' | 'star' | 'logout' | 'plus' | 'pencil' | 'trash' | 'eye' | 'eye-off' | 'external' | 'info' | 'download' | 'lock' | 'shield' | 'mail' | 'bell' | 'maximize' | 'minimize' | 'calendar' | 'alarm' | 'chevron-left' | 'chevron-right' | 'check' | 'share' | 'stethoscope' | 'sparkle' | 'palette' | 'flag' | 'chart'
+export type IconName = 'grid' | 'file' | 'dollar' | 'users' | 'briefcase' | 'megaphone' | 'user' | 'wallet' | 'card' | 'folder' | 'camera' | 'settings' | 'star' | 'logout' | 'plus' | 'pencil' | 'trash' | 'eye' | 'eye-off' | 'external' | 'info' | 'download' | 'lock' | 'shield' | 'mail' | 'bell' | 'maximize' | 'minimize' | 'calendar' | 'alarm' | 'chevron-left' | 'chevron-right' | 'check' | 'share' | 'stethoscope' | 'sparkle' | 'palette' | 'flag' | 'chart' | 'swap'
 
 const ICON_PATHS: Record<IconName, React.ReactNode> = {
+  swap: (
+    <>
+      <polyline points="17 1 21 5 17 9" />
+      <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+      <polyline points="7 23 3 19 7 15" />
+      <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+    </>
+  ),
   grid: (
     <>
       <rect x="3" y="3" width="7" height="9" rx="1" />

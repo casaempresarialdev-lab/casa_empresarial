@@ -207,7 +207,7 @@ export function UserMenu({ userName, userEmail, userAvatar, companies = [], comp
                 className="w-full flex items-center gap-3 px-4 py-2 text-sm font-semibold hover:bg-[var(--color-brand-light)] transition-colors text-left"
                 style={{ color: 'var(--color-brand)' }}
               >
-                <Icon name={modo.colaborador ? 'briefcase' : 'user'} size={16} />
+                <Icon name="swap" size={16} />
                 {modo.colaborador ? 'Voltar para a gestão' : 'Sou colaborador'}
               </button>
             </div>
