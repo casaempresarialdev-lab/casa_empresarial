@@ -1,7 +1,7 @@
 ﻿import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getSaleOrders, getContacts, getActiveProducts } from './queries'
+import { getSaleOrders, getContacts, getActiveProducts, getVendedores } from './queries'
 import { PedidosVendaClient } from './components/pedidos-venda-client'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
@@ -18,10 +18,11 @@ export default async function PedidosVendaPage() {
   const companyId = cookieStore.get('active_company_id')?.value
   if (!companyId) redirect('/empresa')
 
-  const [orders, contacts, products] = await Promise.all([
+  const [orders, contacts, products, vendedores] = await Promise.all([
     getSaleOrders(companyId),
     getContacts(companyId),
     getActiveProducts(companyId),
+    getVendedores(companyId),
   ])
 
   return (
@@ -30,6 +31,7 @@ export default async function PedidosVendaPage() {
         orders={orders}
         contacts={contacts}
         products={products}
+        vendedores={vendedores}
         companyId={companyId}
       />
     </div>

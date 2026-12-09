@@ -37,18 +37,19 @@ const PAPEL_SELO: Record<Contact['papel'], { texto: string; fundo: string; cor: 
 
 // Mesma paleta usada em pedidos-compra-client.tsx / pedidos-venda-client.tsx
 const STATUS_COMPRA: Record<string, { texto: string; fundo: string; cor: string }> = {
-  rascunho: { texto: 'Rascunho', fundo: '#F3F4F6', cor: '#6B7280' },
-  enviado: { texto: 'Enviado', fundo: '#DBEAFE', cor: '#1D4ED8' },
-  confirmado: { texto: 'Confirmado', fundo: '#FEF3C7', cor: '#B45309' },
+  aguardando_aprovacao: { texto: 'Aguardando aprovação', fundo: '#FEF3C7', cor: '#B45309' },
+  aprovado: { texto: 'Aprovado', fundo: '#DBEAFE', cor: '#1D4ED8' },
+  recusado: { texto: 'Recusado', fundo: '#FEE2E2', cor: '#B91C1C' },
   recebido: { texto: 'Recebido', fundo: '#DCFCE7', cor: '#15803D' },
-  cancelado: { texto: 'Cancelado', fundo: '#FEE2E2', cor: '#B91C1C' },
+  cancelado: { texto: 'Cancelado', fundo: '#F3F4F6', cor: '#6B7280' },
 }
 const STATUS_VENDA: Record<string, { texto: string; fundo: string; cor: string }> = {
-  rascunho: { texto: 'Rascunho', fundo: '#F3F4F6', cor: '#6B7280' },
+  orcamento: { texto: 'Orçamento', fundo: '#F3F4F6', cor: '#6B7280' },
   confirmado: { texto: 'Confirmado', fundo: '#DBEAFE', cor: '#1D4ED8' },
   em_producao: { texto: 'Em Produção', fundo: '#FEF3C7', cor: '#B45309' },
   enviado: { texto: 'Enviado', fundo: '#F3E8FF', cor: '#7E22CE' },
   entregue: { texto: 'Entregue', fundo: '#DCFCE7', cor: '#15803D' },
+  recusado: { texto: 'Recusado', fundo: '#FEE2E2', cor: '#B91C1C' },
   cancelado: { texto: 'Cancelado', fundo: '#FEE2E2', cor: '#B91C1C' },
 }
 

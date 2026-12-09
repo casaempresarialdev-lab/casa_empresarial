@@ -15,13 +15,14 @@ interface Props {
   order: SaleOrder | null
   contacts: { id: string; nome: string; tipo: string }[]
   products: { id: string; nome: string; preco_venda: number | null; unidade_medida: string }[]
+  vendedores: { id: string; nome: string }[]
 }
 
 function formatBRL(val: number) {
   return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
-export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, products }: Props) {
+export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, products, vendedores }: Props) {
   const router = useRouter()
   const isEdit = !!order
 
@@ -29,9 +30,12 @@ export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, pr
   const [clienteId, setClienteId] = useState('')
   const [data, setData] = useState('')
   const [dataEntrega, setDataEntrega] = useState('')
-  const [status, setStatus] = useState('rascunho')
+  const [status, setStatus] = useState('orcamento')
   const [formaPagamento, setFormaPagamento] = useState('')
   const [desconto, setDesconto] = useState('')
+  const [frete, setFrete] = useState('')
+  const [parcelas, setParcelas] = useState('')
+  const [vendedorId, setVendedorId] = useState('')
   const [numeroNota, setNumeroNota] = useState('')
   const [observacao, setObservacao] = useState('')
   const [itens, setItens] = useState<PedidoVendaItem[]>([])
@@ -46,7 +50,8 @@ export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, pr
 
   const subtotalItens = itens.reduce((sum, i) => sum + i.subtotal, 0)
   const descontoVal = parseFloat(desconto.replace(',', '.')) || 0
-  const valorTotal = Math.max(0, subtotalItens - descontoVal)
+  const freteVal = parseFloat(frete.replace(',', '.')) || 0
+  const valorTotal = Math.max(0, subtotalItens - descontoVal + freteVal)
 
   useEffect(() => {
     if (!open) return
@@ -59,13 +64,17 @@ export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, pr
       setStatus(order.status)
       setFormaPagamento(order.forma_pagamento ?? '')
       setDesconto(order.desconto > 0 ? String(order.desconto) : '')
+      setFrete(order.frete ? String(order.frete) : '')
+      setParcelas(order.parcelas ? String(order.parcelas) : '')
+      setVendedorId(order.vendedor_id ?? '')
       setNumeroNota(order.numero_nota ?? '')
       setObservacao(order.observacao ?? '')
       setItens(order.itens ?? [])
     } else {
       setClienteId(''); setData(new Date().toISOString().slice(0, 10))
-      setDataEntrega(''); setStatus('rascunho'); setFormaPagamento('')
-      setDesconto(''); setNumeroNota(''); setObservacao(''); setItens([])
+      setDataEntrega(''); setStatus('orcamento'); setFormaPagamento('')
+      setDesconto(''); setFrete(''); setParcelas(''); setVendedorId('')
+      setNumeroNota(''); setObservacao(''); setItens([])
     }
     resetItemForm()
   }, [open, order])
@@ -121,6 +130,9 @@ export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, pr
     fd.set('status', status)
     fd.set('forma_pagamento', formaPagamento)
     fd.set('desconto', desconto)
+    fd.set('frete', frete)
+    fd.set('parcelas', parcelas)
+    fd.set('vendedor_id', vendedorId)
     fd.set('numero_nota', numeroNota)
     fd.set('observacao', observacao)
     fd.set('itens', JSON.stringify(itens))
@@ -205,14 +217,31 @@ export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, pr
                 </select>
               </div>
               <div>
-                <label style={labelStyle}>Desconto (R$)</label>
-                <Input
-                  value={desconto}
-                  onChange={e => setDesconto(e.target.value)}
-                  placeholder="0,00"
-                  inputMode="decimal"
-                />
+                <label style={labelStyle}>Parcelas</label>
+                <Input type="number" min="1" value={parcelas} onChange={e => setParcelas(e.target.value)} placeholder="1" />
               </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label style={labelStyle}>Desconto (R$)</label>
+                <Input value={desconto} onChange={e => setDesconto(e.target.value)} placeholder="0,00" inputMode="decimal" />
+              </div>
+              <div>
+                <label style={labelStyle}>Frete (R$)</label>
+                <Input value={frete} onChange={e => setFrete(e.target.value)} placeholder="0,00" inputMode="decimal" />
+              </div>
+            </div>
+            <div>
+              <label style={labelStyle}>Vendedor</label>
+              <select
+                value={vendedorId}
+                onChange={e => setVendedorId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border text-sm"
+                style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)' }}
+              >
+                <option value="">Sem vendedor</option>
+                {vendedores.map(v => <option key={v.id} value={v.id}>{v.nome}</option>)}
+              </select>
             </div>
             <div>
               <label style={labelStyle}>Status</label>
@@ -222,11 +251,12 @@ export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, pr
                 className="w-full px-3 py-2 rounded-lg border text-sm"
                 style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)' }}
               >
-                <option value="rascunho">Rascunho</option>
+                <option value="orcamento">Orçamento</option>
                 <option value="confirmado">Confirmado</option>
                 <option value="em_producao">Em Produção</option>
                 <option value="enviado">Enviado</option>
                 <option value="entregue">Entregue</option>
+                <option value="recusado">Recusado</option>
                 <option value="cancelado">Cancelado</option>
               </select>
             </div>
@@ -317,6 +347,11 @@ export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, pr
                   {descontoVal > 0 && (
                     <div className="flex justify-between text-sm" style={{ color: '#C0392B' }}>
                       <span>Desconto</span><span>-{formatBRL(descontoVal)}</span>
+                    </div>
+                  )}
+                  {freteVal > 0 && (
+                    <div className="flex justify-between text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+                      <span>Frete</span><span>+{formatBRL(freteVal)}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-sm font-bold" style={{ color: 'var(--color-text-primary)' }}>

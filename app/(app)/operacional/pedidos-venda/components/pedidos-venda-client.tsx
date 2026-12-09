@@ -13,14 +13,15 @@ import { deleteSaleOrderAction, updateSaleOrderStatusAction } from '../actions'
 import type { SaleOrder } from '../queries'
 import { ModalPedidoVenda } from './modal-pedido-venda'
 
-const STATUS_FLOW: Record<string, string> = { rascunho: 'confirmado', confirmado: 'em_producao', em_producao: 'enviado', enviado: 'entregue' }
-const STATUS_NEXT_LABEL: Record<string, string> = { rascunho: 'Confirmar', confirmado: 'Em produção', em_producao: 'Enviar', enviado: 'Marcar entregue' }
+const STATUS_FLOW: Record<string, string> = { orcamento: 'confirmado', confirmado: 'em_producao', em_producao: 'enviado', enviado: 'entregue' }
+const STATUS_NEXT_LABEL: Record<string, string> = { orcamento: 'Confirmar', confirmado: 'Em produção', em_producao: 'Enviar', enviado: 'Marcar entregue' }
 const STATUS_SELO: Record<string, { texto: string; fundo: string; cor: string }> = {
-  rascunho: { texto: 'Rascunho', fundo: '#F3F4F6', cor: '#6B7280' },
+  orcamento: { texto: 'Orçamento', fundo: '#F3F4F6', cor: '#6B7280' },
   confirmado: { texto: 'Confirmado', fundo: '#DBEAFE', cor: '#1D4ED8' },
   em_producao: { texto: 'Em Produção', fundo: '#FEF3C7', cor: '#B45309' },
   enviado: { texto: 'Enviado', fundo: '#F3E8FF', cor: '#7E22CE' },
   entregue: { texto: 'Entregue', fundo: '#DCFCE7', cor: '#15803D' },
+  recusado: { texto: 'Recusado', fundo: '#FEE2E2', cor: '#B91C1C' },
   cancelado: { texto: 'Cancelado', fundo: '#FEE2E2', cor: '#B91C1C' },
 }
 const FORMA_LABELS: Record<string, string> = {
@@ -28,11 +29,12 @@ const FORMA_LABELS: Record<string, string> = {
 }
 const FILTRO_STATUS = [
   { value: 'todos', label: 'Todos' },
-  { value: 'rascunho', label: 'Rascunho' },
+  { value: 'orcamento', label: 'Orçamento' },
   { value: 'confirmado', label: 'Confirmado' },
   { value: 'em_producao', label: 'Em Produção' },
   { value: 'enviado', label: 'Enviado' },
   { value: 'entregue', label: 'Entregue' },
+  { value: 'recusado', label: 'Recusado' },
   { value: 'cancelado', label: 'Cancelado' },
 ]
 
@@ -52,11 +54,12 @@ interface Props {
   orders: SaleOrder[]
   contacts: { id: string; nome: string; tipo: string }[]
   products: { id: string; nome: string; preco_venda: number | null; unidade_medida: string }[]
+  vendedores: { id: string; nome: string }[]
   companyId: string
 }
 
 // Pedidos de venda a clientes — "Entregue" baixa o estoque e lança o recebimento no Fluxo de Caixa
-export function PedidosVendaClient({ orders, contacts, products, companyId }: Props) {
+export function PedidosVendaClient({ orders, contacts, products, vendedores, companyId }: Props) {
   const router = useRouter()
   const [modalOpen, setModalOpen] = useState(false)
   const [editingOrder, setEditingOrder] = useState<SaleOrder | null>(null)
@@ -66,7 +69,7 @@ export function PedidosVendaClient({ orders, contacts, products, companyId }: Pr
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
 
-  const emAberto = orders.filter((o) => ['rascunho', 'confirmado', 'em_producao', 'enviado'].includes(o.status))
+  const emAberto = orders.filter((o) => ['orcamento', 'confirmado', 'em_producao', 'enviado'].includes(o.status))
   const entregues = orders.filter((o) => o.status === 'entregue')
   const totalAtivos = orders.filter((o) => o.status !== 'cancelado').reduce((s, o) => s + o.valor_total, 0)
 
@@ -147,6 +150,7 @@ export function PedidosVendaClient({ orders, contacts, products, companyId }: Pr
                 title={`Pedido #${String(o.numero).padStart(3, '0')}`}
                 subtitle={[
                   o.cliente?.nome ?? 'Sem cliente',
+                  o.vendedor?.nome && `vendedor ${o.vendedor.nome}`,
                   formatDate(o.data),
                   o.forma_pagamento && FORMA_LABELS[o.forma_pagamento],
                 ].filter(Boolean).join(' · ')}
@@ -170,7 +174,7 @@ export function PedidosVendaClient({ orders, contacts, products, companyId }: Pr
         </ul>
       </div>
 
-      <ModalPedidoVenda open={modalOpen} onClose={() => setModalOpen(false)} companyId={companyId} order={editingOrder} contacts={contacts} products={products} />
+      <ModalPedidoVenda open={modalOpen} onClose={() => setModalOpen(false)} companyId={companyId} order={editingOrder} contacts={contacts} products={products} vendedores={vendedores} />
 
       <ConfirmDialog
         open={!!excluir}

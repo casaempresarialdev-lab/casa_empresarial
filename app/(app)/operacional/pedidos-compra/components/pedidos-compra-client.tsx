@@ -13,20 +13,21 @@ import { deletePurchaseOrderAction, updatePurchaseOrderStatusAction } from '../a
 import type { PurchaseOrder } from '../queries'
 import { ModalPedidoCompra } from './modal-pedido-compra'
 
-const STATUS_FLOW: Record<string, string> = { rascunho: 'enviado', enviado: 'confirmado', confirmado: 'recebido' }
-const STATUS_NEXT_LABEL: Record<string, string> = { rascunho: 'Enviar', enviado: 'Confirmar', confirmado: 'Marcar recebido' }
+// Aprovar/recusar é só em Financeiro → Pagamentos; aqui só resta avançar de aprovado pra recebido
+const STATUS_FLOW: Record<string, string> = { aprovado: 'recebido' }
+const STATUS_NEXT_LABEL: Record<string, string> = { aprovado: 'Marcar recebido' }
 const STATUS_SELO: Record<string, { texto: string; fundo: string; cor: string }> = {
-  rascunho: { texto: 'Rascunho', fundo: '#F3F4F6', cor: '#6B7280' },
-  enviado: { texto: 'Enviado', fundo: '#DBEAFE', cor: '#1D4ED8' },
-  confirmado: { texto: 'Confirmado', fundo: '#FEF3C7', cor: '#B45309' },
+  aguardando_aprovacao: { texto: 'Aguardando aprovação', fundo: '#FEF3C7', cor: '#B45309' },
+  aprovado: { texto: 'Aprovado', fundo: '#DBEAFE', cor: '#1D4ED8' },
+  recusado: { texto: 'Recusado', fundo: '#FEE2E2', cor: '#B91C1C' },
   recebido: { texto: 'Recebido', fundo: '#DCFCE7', cor: '#15803D' },
-  cancelado: { texto: 'Cancelado', fundo: '#FEE2E2', cor: '#B91C1C' },
+  cancelado: { texto: 'Cancelado', fundo: '#F3F4F6', cor: '#6B7280' },
 }
 const FILTRO_STATUS = [
   { value: 'todos', label: 'Todos' },
-  { value: 'rascunho', label: 'Rascunho' },
-  { value: 'enviado', label: 'Enviado' },
-  { value: 'confirmado', label: 'Confirmado' },
+  { value: 'aguardando_aprovacao', label: 'Aguardando aprovação' },
+  { value: 'aprovado', label: 'Aprovado' },
+  { value: 'recusado', label: 'Recusado' },
   { value: 'recebido', label: 'Recebido' },
   { value: 'cancelado', label: 'Cancelado' },
 ]
@@ -61,9 +62,9 @@ export function PedidosCompraClient({ orders, contacts, products, companyId }: P
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
 
-  const emAberto = orders.filter((o) => ['rascunho', 'enviado', 'confirmado'].includes(o.status))
+  const aguardando = orders.filter((o) => o.status === 'aguardando_aprovacao')
   const recebidos = orders.filter((o) => o.status === 'recebido')
-  const valorEmAberto = emAberto.reduce((s, o) => s + o.valor_total, 0)
+  const valorAguardando = aguardando.reduce((s, o) => s + o.valor_total, 0)
 
   const q = busca.trim().toLowerCase()
   const visiveis = orders
@@ -107,9 +108,9 @@ export function PedidosCompraClient({ orders, contacts, products, companyId }: P
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="briefcase" title="Em aberto" value={emAberto.length} caption="aguardando recebimento" />
+        <SummaryCard icon="briefcase" title="Aguardando aprovação" value={aguardando.length} caption="em Financeiro → Pagamentos" />
         <SummaryCard icon="check" title="Recebidos" value={recebidos.length} caption="deram entrada no estoque" delay={60} />
-        <SummaryCard icon="dollar" title="Valor em aberto" value={formatBRL(valorEmAberto)} caption="pedidos não recebidos" delay={120} />
+        <SummaryCard icon="dollar" title="Valor aguardando" value={formatBRL(valorAguardando)} caption="pedidos sem decisão ainda" delay={120} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">
@@ -140,7 +141,7 @@ export function PedidosCompraClient({ orders, contacts, products, companyId }: P
                 key={o.id}
                 icon="briefcase"
                 title={`Pedido #${String(o.numero).padStart(3, '0')}`}
-                subtitle={[o.fornecedor?.nome ?? 'Sem fornecedor', formatDate(o.data), `${o.itens.length} ${o.itens.length === 1 ? 'item' : 'itens'}`].join(' · ')}
+                subtitle={[o.fornecedor?.nome ?? 'Sem fornecedor', o.solicitante?.name && `pedido por ${o.solicitante.name}`, formatDate(o.data), `${o.itens.length} ${o.itens.length === 1 ? 'item' : 'itens'}`].filter(Boolean).join(' · ')}
                 aside={
                   <>
                     <span className="text-sm font-semibold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-text-primary)' }}>{formatBRL(o.valor_total)}</span>

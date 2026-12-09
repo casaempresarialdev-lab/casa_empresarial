@@ -5,19 +5,19 @@ import type { PurchaseOrder } from '../queries'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 
 const STATUS_LABELS: Record<string, string> = {
-  rascunho: 'Rascunho',
-  enviado: 'Enviado',
-  confirmado: 'Confirmado',
+  aguardando_aprovacao: 'Aguardando aprovação',
+  aprovado: 'Aprovado',
+  recusado: 'Recusado',
   recebido: 'Recebido',
   cancelado: 'Cancelado',
 }
 
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  rascunho:   { bg: '#F2F3F4', text: '#717D7E' },
-  enviado:    { bg: '#EBF5FB', text: '#2471A3' },
-  confirmado: { bg: '#FEF9E7', text: '#D4AC0D' },
+  aguardando_aprovacao: { bg: '#FEF9E7', text: '#D4AC0D' },
+  aprovado:   { bg: '#EBF5FB', text: '#2471A3' },
+  recusado:   { bg: '#FDEDEC', text: '#C0392B' },
   recebido:   { bg: '#E9F7EF', text: '#1E8449' },
-  cancelado:  { bg: '#FDEDEC', text: '#C0392B' },
+  cancelado:  { bg: '#F2F3F4', text: '#717D7E' },
 }
 
 function formatBRL(val: number) {
@@ -288,6 +288,22 @@ export function ViewPedidoCompra({ order, companyName, companyCnpj }: Props) {
               <span style={fieldLabel}>Previsão de Entrega</span>
               <span style={fieldValue}>{formatDate(order.data_entrega)}</span>
             </div>
+            <div>
+              <span style={fieldLabel}>Solicitado por</span>
+              <span style={fieldValue}>{order.solicitante?.name ?? '—'}</span>
+            </div>
+            {order.decidido_em && (
+              <div>
+                <span style={fieldLabel}>{order.status === 'recusado' ? 'Recusado por' : 'Aprovado por'}</span>
+                <span style={fieldValue}>{order.decisor?.name ?? '—'} em {formatDate(order.decidido_em.slice(0, 10))}</span>
+              </div>
+            )}
+            {order.status === 'recusado' && order.motivo_recusa && (
+              <div className="col-span-2">
+                <span style={fieldLabel}>Motivo da recusa</span>
+                <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>{order.motivo_recusa}</p>
+              </div>
+            )}
             {order.observacao && (
               <div className="col-span-2">
                 <span style={fieldLabel}>Observação</span>

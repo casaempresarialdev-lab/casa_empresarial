@@ -20,7 +20,6 @@ function parsePedidoFields(formData: FormData) {
     fornecedor_id: (formData.get('fornecedor_id') as string) || null,
     data: (formData.get('data') as string) || new Date().toISOString().slice(0, 10),
     data_entrega: (formData.get('data_entrega') as string) || null,
-    status: (formData.get('status') as string) || 'rascunho',
     itens,
     valor_total: valorTotal,
     observacao: (formData.get('observacao') as string) || null,
@@ -28,6 +27,7 @@ function parsePedidoFields(formData: FormData) {
   }
 }
 
+// Todo pedido novo nasce aguardando aprovação do financeiro (Etapa 4) — status não é mais escolhido no formulário
 export async function createPurchaseOrderAction(companyId: string, formData: FormData) {
   const negado = await semAcesso('operacional.pedidos-compra', companyId)
   if (negado) return negado
@@ -40,13 +40,14 @@ export async function createPurchaseOrderAction(companyId: string, formData: For
   const admin = createAdminClient()
   const { error } = await admin
     .from('purchase_orders')
-    .insert({ company_id: companyId, ...fields })
+    .insert({ company_id: companyId, ...fields, status: 'aguardando_aprovacao', solicitado_por_id: user.id })
 
   if (error) return { error: error.message }
   revalidatePath('/operacional/pedidos-compra')
   return { success: true }
 }
 
+// Editar nunca muda o status — exceto um pedido recusado, que volta a aguardar aprovação ("o status só muda em Pagamentos")
 export async function updatePurchaseOrderAction(orderId: string, formData: FormData) {
   const negado = await semAcesso('operacional.pedidos-compra')
   if (negado) return negado
@@ -57,13 +58,21 @@ export async function updatePurchaseOrderAction(orderId: string, formData: FormD
   const fields = parsePedidoFields(formData)
 
   const admin = createAdminClient()
-  const { error } = await admin.from('purchase_orders').update(fields).eq('id', orderId)
+  const { data: atual } = await admin.from('purchase_orders').select('status').eq('id', orderId).single()
+  const reabrirAprovacao = atual?.status === 'recusado'
+
+  const { error } = await admin.from('purchase_orders').update({
+    ...fields,
+    ...(reabrirAprovacao ? { status: 'aguardando_aprovacao', motivo_recusa: null, decidido_por_id: null, decidido_em: null } : {}),
+  }).eq('id', orderId)
 
   if (error) return { error: error.message }
   revalidatePath('/operacional/pedidos-compra')
+  revalidatePath('/financeiro/pagamentos')
   return { success: true }
 }
 
+// Só usado pelo lado Operacional agora para "recebido" (exige aprovado antes) e "cancelado" — aprovar/recusar é em Pagamentos
 export async function updatePurchaseOrderStatusAction(orderId: string, status: string) {
   const negado = await semAcesso('operacional.pedidos-compra')
   if (negado) return negado
@@ -73,15 +82,17 @@ export async function updatePurchaseOrderStatusAction(orderId: string, status: s
 
   const admin = createAdminClient()
 
-  // Ao marcar como recebido → gera lançamento de pagamento no fluxo de caixa + dá entrada no estoque
   if (status === 'recebido') {
     const { data: order } = await admin
       .from('purchase_orders')
-      .select('numero, valor_total, fornecedor_id, data, data_entrega, company_id, itens')
+      .select('numero, valor_total, fornecedor_id, data, data_entrega, company_id, itens, status')
       .eq('id', orderId)
       .single()
 
-    if (order && order.valor_total > 0) {
+    if (!order) return { error: 'Pedido não encontrado.' }
+    if (order.status !== 'aprovado') return { error: 'Esse pedido precisa ser aprovado em Financeiro → Pagamentos antes de ser recebido.' }
+
+    if (order.valor_total > 0) {
       const dataComp = order.data
       const dataVenc = order.data_entrega ?? order.data
 
@@ -99,7 +110,7 @@ export async function updatePurchaseOrderStatusAction(orderId: string, status: s
     }
 
     // Entrada de estoque — só itens vinculados a um produto do catálogo
-    const itens = (order?.itens ?? []) as PedidoItem[]
+    const itens = (order.itens ?? []) as PedidoItem[]
     const comProduto = itens.filter(i => i.product_id)
     if (comProduto.length > 0) {
       const { data: produtos } = await admin
@@ -116,7 +127,7 @@ export async function updatePurchaseOrderStatusAction(orderId: string, status: s
           .update({ estoque_atual: atual + item.qtd })
           .eq('id', item.product_id as string)
         await admin.from('stock_movements').insert({
-          company_id: order!.company_id,
+          company_id: order.company_id,
           product_id: item.product_id,
           tipo: 'entrada',
           quantidade: item.qtd,
@@ -128,6 +139,11 @@ export async function updatePurchaseOrderStatusAction(orderId: string, status: s
       revalidatePath('/operacional/produtos')
       revalidatePath('/operacional/estoque')
     }
+  }
+
+  if (status === 'cancelado') {
+    const { data: order } = await admin.from('purchase_orders').select('status').eq('id', orderId).single()
+    if (order?.status === 'recebido') return { error: 'Pedido já recebido não pode ser cancelado.' }
   }
 
   const { error } = await admin.from('purchase_orders').update({ status }).eq('id', orderId)

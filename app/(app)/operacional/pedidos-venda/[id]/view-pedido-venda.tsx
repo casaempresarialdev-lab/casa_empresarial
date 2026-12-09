@@ -5,20 +5,22 @@ import type { SaleOrder } from '../queries'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 
 const STATUS_LABELS: Record<string, string> = {
-  rascunho: 'Rascunho',
+  orcamento: 'Orçamento',
   confirmado: 'Confirmado',
   em_producao: 'Em Produção',
   enviado: 'Enviado',
   entregue: 'Entregue',
+  recusado: 'Recusado',
   cancelado: 'Cancelado',
 }
 
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  rascunho:    { bg: '#F2F3F4', text: '#717D7E' },
+  orcamento:   { bg: '#F2F3F4', text: '#717D7E' },
   confirmado:  { bg: '#EBF5FB', text: '#2471A3' },
   em_producao: { bg: '#FEF9E7', text: '#D4AC0D' },
   enviado:     { bg: '#F4ECF7', text: '#8E44AD' },
   entregue:    { bg: '#E9F7EF', text: '#1E8449' },
+  recusado:    { bg: '#FDEDEC', text: '#C0392B' },
   cancelado:   { bg: '#FDEDEC', text: '#C0392B' },
 }
 
@@ -306,7 +308,12 @@ export function ViewPedidoVenda({ order, companyName, companyCnpj }: Props) {
               <span style={fieldLabel}>Forma de Pagamento</span>
               <span style={fieldValue}>
                 {order.forma_pagamento ? (FORMA_LABELS[order.forma_pagamento] ?? order.forma_pagamento) : '—'}
+                {order.parcelas && order.parcelas > 1 ? ` · ${order.parcelas}x` : ''}
               </span>
+            </div>
+            <div>
+              <span style={fieldLabel}>Vendedor</span>
+              <span style={fieldValue}>{order.vendedor?.nome ?? '—'}</span>
             </div>
             {order.observacao && (
               <div className="col-span-2">
@@ -351,6 +358,11 @@ export function ViewPedidoVenda({ order, companyName, companyCnpj }: Props) {
                 {order.desconto > 0 && (
                   <div className="flex justify-between text-sm" style={{ color: '#C0392B' }}>
                     <span>Desconto</span><span>-{formatBRL(order.desconto)}</span>
+                  </div>
+                )}
+                {order.frete && order.frete > 0 && (
+                  <div className="flex justify-between text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+                    <span>Frete</span><span>+{formatBRL(order.frete)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-bold text-base" style={{ color: 'var(--color-text-primary)' }}>

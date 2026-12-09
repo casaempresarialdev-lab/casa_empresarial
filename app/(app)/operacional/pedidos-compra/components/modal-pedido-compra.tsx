@@ -29,7 +29,6 @@ export function ModalPedidoCompra({ open, onClose, companyId, order, contacts, p
   const [fornecedorId, setFornecedorId] = useState('')
   const [data, setData] = useState('')
   const [dataEntrega, setDataEntrega] = useState('')
-  const [status, setStatus] = useState('rascunho')
   const [numeroNota, setNumeroNota] = useState('')
   const [observacao, setObservacao] = useState('')
   const [itens, setItens] = useState<PedidoItem[]>([])
@@ -53,7 +52,6 @@ export function ModalPedidoCompra({ open, onClose, companyId, order, contacts, p
       setFornecedorId(order.fornecedor_id ?? '')
       setData(order.data)
       setDataEntrega(order.data_entrega ?? '')
-      setStatus(order.status)
       setNumeroNota(order.numero_nota ?? '')
       setObservacao(order.observacao ?? '')
       setItens(order.itens ?? [])
@@ -61,7 +59,6 @@ export function ModalPedidoCompra({ open, onClose, companyId, order, contacts, p
       setFornecedorId('')
       setData(new Date().toISOString().slice(0, 10))
       setDataEntrega('')
-      setStatus('rascunho')
       setNumeroNota('')
       setObservacao('')
       setItens([])
@@ -128,7 +125,6 @@ export function ModalPedidoCompra({ open, onClose, companyId, order, contacts, p
     fd.set('fornecedor_id', fornecedorId)
     fd.set('data', data)
     fd.set('data_entrega', dataEntrega)
-    fd.set('status', status)
     fd.set('numero_nota', numeroNota)
     fd.set('observacao', observacao)
     fd.set('itens', JSON.stringify(itens))
@@ -195,21 +191,11 @@ export function ModalPedidoCompra({ open, onClose, companyId, order, contacts, p
                 <Input type="date" value={dataEntrega} onChange={e => setDataEntrega(e.target.value)} />
               </div>
             </div>
-            <div>
-              <label style={labelStyle}>Status</label>
-              <select
-                value={status}
-                onChange={e => setStatus(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border text-sm"
-                style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)' }}
-              >
-                <option value="rascunho">Rascunho</option>
-                <option value="enviado">Enviado</option>
-                <option value="confirmado">Confirmado</option>
-                <option value="recebido">Recebido</option>
-                <option value="cancelado">Cancelado</option>
-              </select>
-            </div>
+            {order?.status === 'recusado' && (
+              <div className="p-3 rounded-lg text-sm" style={{ backgroundColor: '#FEE2E2', color: '#B91C1C' }}>
+                Esse pedido foi recusado{order.motivo_recusa ? `: ${order.motivo_recusa}` : '.'} Salvar envia de novo para aprovação do financeiro.
+              </div>
+            )}
             <div>
               <label style={labelStyle}>Número da Nota Fiscal</label>
               <Input value={numeroNota} onChange={e => setNumeroNota(e.target.value)} placeholder="Ex: 12345" />

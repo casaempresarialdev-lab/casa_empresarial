@@ -16,16 +16,22 @@ function parsePedidoFields(formData: FormData) {
   const itens: PedidoVendaItem[] = itensRaw ? JSON.parse(itensRaw) : []
   const descontoRaw = formData.get('desconto') as string
   const desconto = descontoRaw ? parseFloat(descontoRaw.replace(',', '.')) : 0
+  const freteRaw = formData.get('frete') as string
+  const frete = freteRaw ? parseFloat(freteRaw.replace(',', '.')) : 0
+  const parcelasRaw = formData.get('parcelas') as string
   const subtotal = itens.reduce((sum, i) => sum + i.subtotal, 0)
-  const valorTotal = parseFloat(Math.max(0, subtotal - desconto).toFixed(2))
+  const valorTotal = parseFloat(Math.max(0, subtotal - desconto + frete).toFixed(2))
 
   return {
     cliente_id: (formData.get('cliente_id') as string) || null,
     data: (formData.get('data') as string) || new Date().toISOString().slice(0, 10),
     data_entrega: (formData.get('data_entrega') as string) || null,
-    status: (formData.get('status') as string) || 'rascunho',
+    status: (formData.get('status') as string) || 'orcamento',
     itens,
     desconto,
+    frete: frete || null,
+    parcelas: parcelasRaw ? parseInt(parcelasRaw, 10) : null,
+    vendedor_id: (formData.get('vendedor_id') as string) || null,
     valor_total: valorTotal,
     forma_pagamento: (formData.get('forma_pagamento') as string) || null,
     observacao: (formData.get('observacao') as string) || null,

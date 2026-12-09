@@ -57,6 +57,7 @@ export const MODULOS: ModuloAcesso[] = [
     itens: [
       { key: 'financeiro.dashboard', label: 'Dashboard', href: '/financeiro', exato: true, dashboard: true },
       { key: 'financeiro.fluxo-de-caixa', label: 'Fluxo de Caixa', href: '/financeiro/fluxo-de-caixa' },
+      { key: 'financeiro.pagamentos', label: 'Pagamentos', href: '/financeiro/pagamentos' },
       { key: 'financeiro.configuracoes', label: 'Configurações', href: '/financeiro/configuracoes' },
       { key: 'financeiro.dre', label: 'DRE', href: '/financeiro/dre' },
       { key: 'financeiro.balanco', label: 'Balanço', href: '/financeiro/balanco' },
@@ -97,6 +98,8 @@ export const MODULOS: ModuloAcesso[] = [
       { key: 'operacional.estoque', label: 'Estoque', href: '/operacional/estoque' },
       { key: 'operacional.pedidos-compra', label: 'Pedidos de Compra', href: '/operacional/pedidos-compra' },
       { key: 'operacional.pedidos-venda', label: 'Pedidos de Venda', href: '/operacional/pedidos-venda' },
+      { key: 'operacional.precificacao', label: 'Precificação', href: '/operacional/precificacao' },
+      { key: 'operacional.assinaturas', label: 'Assinaturas', href: '/operacional/assinaturas' },
       { key: 'operacional.ordens-de-servico', label: 'Ordens de Serviço', href: '/operacional/ordens-de-servico' },
       { key: 'operacional.frente-de-caixa', label: 'Frente de Caixa', href: '/operacional/frente-de-caixa' },
     ],

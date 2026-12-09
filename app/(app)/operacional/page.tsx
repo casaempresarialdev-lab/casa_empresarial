@@ -7,7 +7,7 @@ import { ListCard, type ListItem } from '@/components/modules/dashboard/list-car
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 import { getPurchaseOrders } from './pedidos-compra/queries'
 import { getSaleOrders } from './pedidos-venda/queries'
-import { getServiceOrders } from './ordens-de-servico/queries'
+import { getServiceOrders, getServiceOrderStages } from './ordens-de-servico/queries'
 import { getProducts } from './produtos/queries'
 
 export const dynamic = 'force-dynamic'
@@ -27,16 +27,18 @@ export default async function OperacionalDashboardPage() {
   const companyId = (await cookies()).get('active_company_id')?.value
   if (!companyId) redirect('/empresa')
 
-  const [pedidosCompra, pedidosVenda, ordensServico, produtos] = await Promise.all([
+  const [pedidosCompra, pedidosVenda, ordensServico, ordensServicoEtapas, produtos] = await Promise.all([
     getPurchaseOrders(companyId),
     getSaleOrders(companyId),
     getServiceOrders(companyId),
+    getServiceOrderStages(companyId),
     getProducts(companyId),
   ])
 
-  const compraAberto = pedidosCompra.filter((o) => ['rascunho', 'enviado', 'confirmado'].includes(o.status))
-  const vendaAberto = pedidosVenda.filter((o) => ['rascunho', 'confirmado', 'em_producao', 'enviado'].includes(o.status))
-  const osAbertas = ordensServico.filter((o) => o.status === 'aberta')
+  const compraAberto = pedidosCompra.filter((o) => ['aguardando_aprovacao', 'aprovado'].includes(o.status))
+  const vendaAberto = pedidosVenda.filter((o) => ['orcamento', 'confirmado', 'em_producao', 'enviado'].includes(o.status))
+  const etapasConclusao = new Set(ordensServicoEtapas.filter((e) => e.is_conclusao).map((e) => e.id))
+  const osAbertas = ordensServico.filter((o) => !o.cancelada && !etapasConclusao.has(o.stage_id))
   const estoqueBaixo = produtos.filter((p) => p.tipo === 'produto' && p.ativo && p.estoque_atual <= p.estoque_minimo)
 
   const valorCompraAberto = compraAberto.reduce((s, o) => s + o.valor_total, 0)
