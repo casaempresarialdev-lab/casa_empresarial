@@ -10,14 +10,47 @@ async function getAuthUser() {
   return user
 }
 
+function enderecoDoFormData(formData: FormData, prefixo: string) {
+  const cep = (formData.get(`${prefixo}_cep`) as string)?.replace(/\D/g, '') || ''
+  const logradouro = (formData.get(`${prefixo}_logradouro`) as string) || ''
+  const numero = (formData.get(`${prefixo}_numero`) as string) || ''
+  const complemento = (formData.get(`${prefixo}_complemento`) as string) || ''
+  const bairro = (formData.get(`${prefixo}_bairro`) as string) || ''
+  const cidade = (formData.get(`${prefixo}_cidade`) as string) || ''
+  const uf = (formData.get(`${prefixo}_uf`) as string) || ''
+  const codigo_ibge = (formData.get(`${prefixo}_codigo_ibge`) as string) || ''
+  if (!cep && !logradouro && !cidade) return null
+  return { cep, logradouro, numero, complemento, bairro, cidade, uf, codigo_ibge }
+}
+
 function parseContactFields(formData: FormData) {
+  const mesmoEnderecoEntrega = formData.get('entrega_mesmo_endereco') !== 'false'
+  const banco = (formData.get('banco') as string) || ''
+  const agencia = (formData.get('agencia') as string) || ''
+  const conta = (formData.get('conta') as string) || ''
+  const tipo_conta = (formData.get('tipo_conta') as string) || ''
+  const temDadosBancarios = banco || agencia || conta
+
   return {
     nome: formData.get('nome') as string,
+    nome_fantasia: (formData.get('nome_fantasia') as string) || null,
     tipo: (formData.get('tipo') as string) || 'PF',
     papel: (formData.get('papel') as string) || 'ambos',
     cpf_cnpj: (formData.get('cpf_cnpj') as string)?.replace(/\D/g, '') || null,
+    data_nascimento_abertura: (formData.get('data_nascimento_abertura') as string) || null,
     email: (formData.get('email') as string) || null,
+    email_notas: (formData.get('email_notas') as string) || null,
     telefone: (formData.get('telefone') as string) || null,
+    whatsapp: (formData.get('whatsapp') as string) || null,
+    site: (formData.get('site') as string) || null,
+    pessoa_contato: (formData.get('pessoa_contato') as string) || null,
+    cargo_contato: (formData.get('cargo_contato') as string) || null,
+    endereco: enderecoDoFormData(formData, 'endereco'),
+    endereco_entrega: mesmoEnderecoEntrega ? null : enderecoDoFormData(formData, 'entrega'),
+    pix: (formData.get('pix') as string) || null,
+    dados_bancarios: temDadosBancarios ? { banco, agencia, conta, tipo_conta } : null,
+    como_conheceu: (formData.get('como_conheceu') as string) || null,
+    lgpd_autorizado: formData.get('lgpd_autorizado') === 'true',
     observacao: (formData.get('observacao') as string) || null,
   }
 }

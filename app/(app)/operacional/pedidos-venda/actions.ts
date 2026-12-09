@@ -127,8 +127,17 @@ export async function updateSaleOrderStatusAction(orderId: string, status: strin
         .from('products')
         .update({ estoque_atual: atual - item.qtd })
         .eq('id', item.product_id as string)
+      await admin.from('stock_movements').insert({
+        company_id: order!.company_id,
+        product_id: item.product_id,
+        tipo: 'saida',
+        quantidade: item.qtd,
+        origem: 'pedido_venda',
+        origem_id: orderId,
+        criado_por: user.id,
+      })
     }
-    if (comProduto.length > 0) revalidatePath('/operacional/produtos')
+    if (comProduto.length > 0) { revalidatePath('/operacional/produtos'); revalidatePath('/operacional/estoque') }
   }
 
   const { error } = await admin.from('sale_orders').update({ status }).eq('id', orderId)

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { SummaryCard } from '@/components/modules/dashboard/summary-card'
@@ -33,13 +33,24 @@ const FILTRO_STATUS = [
 interface Props {
   products: Product[]
   companyId: string
+  fornecedores: { id: string; nome: string }[]
+  /** Vindo da tela de Estoque ("clicar no produto abre a ficha dele") — abre o modal já editando esse item */
+  abrirId?: string | null
 }
 
 // Catálogo de produtos e serviços, usado nos Pedidos de Compra/Venda e na Frente de Caixa
-export function ProdutosClient({ products, companyId }: Props) {
+export function ProdutosClient({ products, companyId, fornecedores, abrirId }: Props) {
   const router = useRouter()
   const [modalOpen, setModalOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
+
+  useEffect(() => {
+    if (!abrirId) return
+    const produto = products.find((p) => p.id === abrirId)
+    if (produto) { setEditingProduct(produto); setModalOpen(true) }
+    router.replace('/operacional/produtos')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirId])
   const [excluir, setExcluir] = useState<Product | null>(null)
   const [excluindo, setExcluindo] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
@@ -153,7 +164,7 @@ export function ProdutosClient({ products, companyId }: Props) {
         </ul>
       </div>
 
-      <ModalProduto open={modalOpen} onClose={() => setModalOpen(false)} companyId={companyId} product={editingProduct} />
+      <ModalProduto open={modalOpen} onClose={() => setModalOpen(false)} companyId={companyId} product={editingProduct} fornecedores={fornecedores} />
 
       <ConfirmDialog
         open={!!excluir}

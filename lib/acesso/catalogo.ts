@@ -94,6 +94,7 @@ export const MODULOS: ModuloAcesso[] = [
       { key: 'operacional.dashboard', label: 'Dashboard', href: '/operacional', exato: true, dashboard: true },
       { key: 'operacional.contatos', label: 'Contatos', href: '/operacional/contatos' },
       { key: 'operacional.produtos', label: 'Produtos e Serviços', href: '/operacional/produtos' },
+      { key: 'operacional.estoque', label: 'Estoque', href: '/operacional/estoque' },
       { key: 'operacional.pedidos-compra', label: 'Pedidos de Compra', href: '/operacional/pedidos-compra' },
       { key: 'operacional.pedidos-venda', label: 'Pedidos de Venda', href: '/operacional/pedidos-venda' },
       { key: 'operacional.ordens-de-servico', label: 'Ordens de Serviço', href: '/operacional/ordens-de-servico' },

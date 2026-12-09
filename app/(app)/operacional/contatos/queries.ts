@@ -1,16 +1,46 @@
 import { createAdminClient } from '@/lib/supabase/server'
 
+export type Endereco = {
+  cep?: string
+  logradouro?: string
+  numero?: string
+  complemento?: string
+  bairro?: string
+  cidade?: string
+  uf?: string
+  codigo_ibge?: string
+}
+
+export type DadosBancarios = {
+  banco?: string
+  agencia?: string
+  conta?: string
+  tipo_conta?: string
+}
+
 export type Contact = {
   id: string
   company_id: string
   nome: string
+  nome_fantasia: string | null
   tipo: 'PF' | 'PJ'
   papel: 'cliente' | 'fornecedor' | 'ambos'
   cpf_cnpj: string | null
+  data_nascimento_abertura: string | null
   email: string | null
+  email_notas: string | null
   telefone: string | null
-  endereco: Record<string, string> | null
+  whatsapp: string | null
+  site: string | null
+  pessoa_contato: string | null
+  cargo_contato: string | null
+  endereco: Endereco | null
+  endereco_entrega: Endereco | null
   foto_url: string | null
+  pix: string | null
+  dados_bancarios: DadosBancarios | null
+  como_conheceu: string | null
+  lgpd_autorizado: boolean
   observacao: string | null
   tags: string[]
   created_at: string

@@ -13,8 +13,14 @@ async function getAuthUser() {
 function parseProductFields(formData: FormData) {
   const precoVendaRaw = formData.get('preco_venda') as string
   const precoCustoRaw = formData.get('preco_custo') as string
+  const precoPromocionalRaw = formData.get('preco_promocional') as string
   const estoqueAtualRaw = formData.get('estoque_atual') as string
   const estoqueMinimoRaw = formData.get('estoque_minimo') as string
+  const prazoReposicaoRaw = formData.get('prazo_reposicao_dias') as string
+  const pesoRaw = formData.get('peso_kg') as string
+  const alturaRaw = formData.get('altura_cm') as string
+  const larguraRaw = formData.get('largura_cm') as string
+  const profundidadeRaw = formData.get('profundidade_cm') as string
 
   return {
     nome: formData.get('nome') as string,
@@ -22,17 +28,30 @@ function parseProductFields(formData: FormData) {
     sku: (formData.get('sku') as string) || null,
     codigo_barras: (formData.get('codigo_barras') as string) || null,
     categoria: (formData.get('categoria') as string) || null,
+    marca: (formData.get('marca') as string) || null,
     tipo: (formData.get('tipo') as string) || 'produto',
     preco_venda: precoVendaRaw ? parseFloat(precoVendaRaw.replace(',', '.')) : null,
     preco_custo: precoCustoRaw ? parseFloat(precoCustoRaw.replace(',', '.')) : null,
+    preco_promocional: precoPromocionalRaw ? parseFloat(precoPromocionalRaw.replace(',', '.')) : null,
     estoque_atual: estoqueAtualRaw ? parseInt(estoqueAtualRaw) : 0,
     estoque_minimo: estoqueMinimoRaw ? parseInt(estoqueMinimoRaw) : 0,
     unidade_medida: (formData.get('unidade_medida') as string) || 'un',
+    controle_estoque: formData.get('controle_estoque') !== 'false',
+    local_estoque: (formData.get('local_estoque') as string) || null,
+    validade: (formData.get('validade') as string) || null,
+    prazo_reposicao_dias: prazoReposicaoRaw ? parseInt(prazoReposicaoRaw) : null,
+    fornecedor_principal_id: (formData.get('fornecedor_principal_id') as string) || null,
+    peso_kg: pesoRaw ? parseFloat(pesoRaw.replace(',', '.')) : null,
+    altura_cm: alturaRaw ? parseFloat(alturaRaw.replace(',', '.')) : null,
+    largura_cm: larguraRaw ? parseFloat(larguraRaw.replace(',', '.')) : null,
+    profundidade_cm: profundidadeRaw ? parseFloat(profundidadeRaw.replace(',', '.')) : null,
     // margem é GENERATED ALWAYS — nunca enviar
     tipo_fiscal: (formData.get('tipo_fiscal') as string) || null,
     ncm: (formData.get('ncm') as string) || null,
     origem: (formData.get('origem') as string) || null,
     cest: (formData.get('cest') as string) || null,
+    cfop: (formData.get('cfop') as string) || null,
+    csosn: (formData.get('csosn') as string) || null,
   }
 }
 

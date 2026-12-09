@@ -115,8 +115,18 @@ export async function updatePurchaseOrderStatusAction(orderId: string, status: s
           .from('products')
           .update({ estoque_atual: atual + item.qtd })
           .eq('id', item.product_id as string)
+        await admin.from('stock_movements').insert({
+          company_id: order!.company_id,
+          product_id: item.product_id,
+          tipo: 'entrada',
+          quantidade: item.qtd,
+          origem: 'pedido_compra',
+          origem_id: orderId,
+          criado_por: user.id,
+        })
       }
       revalidatePath('/operacional/produtos')
+      revalidatePath('/operacional/estoque')
     }
   }
 

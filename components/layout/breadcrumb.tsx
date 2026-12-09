@@ -27,6 +27,7 @@ const ROUTE_LABELS: Record<string, string> = {
   faturas: 'Faturas',
   operacional: 'Operacional',
   produtos: 'Produtos e Serviços',
+  estoque: 'Estoque',
   novo: 'Novo',
   'pedidos-compra': 'Pedidos de Compra',
   'pedidos-venda': 'Pedidos de Venda',

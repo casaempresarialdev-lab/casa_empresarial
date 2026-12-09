@@ -101,14 +101,18 @@ export function ViewContato({ contact, pedidosCompra, pedidosVenda }: Props) {
     fontWeight: 500,
   }
 
-  const endereco = contact.endereco ?? {}
-  const enderecoFormatado = [
-    endereco.logradouro && `${endereco.logradouro}${endereco.numero ? ', ' + endereco.numero : ''}`,
-    endereco.complemento,
-    endereco.bairro,
-    endereco.cidade && `${endereco.cidade}${endereco.uf ? ' - ' + endereco.uf : ''}`,
-    endereco.cep && `CEP: ${endereco.cep}`,
-  ].filter(Boolean).join(' · ')
+  const formatarEndereco = (e: typeof contact.endereco) => {
+    if (!e) return ''
+    return [
+      e.logradouro && `${e.logradouro}${e.numero ? ', ' + e.numero : ''}`,
+      e.complemento,
+      e.bairro,
+      e.cidade && `${e.cidade}${e.uf ? ' - ' + e.uf : ''}`,
+      e.cep && `CEP: ${e.cep}`,
+    ].filter(Boolean).join(' · ')
+  }
+  const enderecoFormatado = formatarEndereco(contact.endereco)
+  const enderecoEntregaFormatado = formatarEndereco(contact.endereco_entrega)
 
   const produtos = produtosRelacionados(pedidosCompra, pedidosVenda)
 
@@ -142,6 +146,7 @@ export function ViewContato({ contact, pedidosCompra, pedidosVenda }: Props) {
           <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>
             {contact.nome}
           </h1>
+          {contact.nome_fantasia && <span className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{contact.nome_fantasia}</span>}
           <Selo {...PAPEL_SELO[contact.papel]} />
           <Breadcrumb />
         </div>
@@ -157,17 +162,64 @@ export function ViewContato({ contact, pedidosCompra, pedidosVenda }: Props) {
               <span style={fieldValue}>{formatDoc(contact.cpf_cnpj, contact.tipo)}</span>
             </div>
             <div>
+              <span style={fieldLabel}>{contact.tipo === 'PF' ? 'Nascimento' : 'Abertura'}</span>
+              <span style={fieldValue}>{contact.data_nascimento_abertura ? formatDate(contact.data_nascimento_abertura) : '—'}</span>
+            </div>
+            <div>
               <span style={fieldLabel}>Telefone</span>
               <span style={fieldValue}>{contact.telefone ?? '—'}</span>
             </div>
-            <div className="col-span-2">
+            <div>
+              <span style={fieldLabel}>WhatsApp</span>
+              <span style={fieldValue}>{contact.whatsapp ?? '—'}</span>
+            </div>
+            <div>
               <span style={fieldLabel}>E-mail</span>
               <span style={fieldValue}>{contact.email ?? '—'}</span>
             </div>
+            <div>
+              <span style={fieldLabel}>E-mail para notas</span>
+              <span style={fieldValue}>{contact.email_notas ?? '—'}</span>
+            </div>
+            {contact.site && (
+              <div>
+                <span style={fieldLabel}>Site</span>
+                <span style={fieldValue}>{contact.site}</span>
+              </div>
+            )}
+            {(contact.pessoa_contato || contact.cargo_contato) && (
+              <div>
+                <span style={fieldLabel}>Pessoa de contato</span>
+                <span style={fieldValue}>{[contact.pessoa_contato, contact.cargo_contato].filter(Boolean).join(' · ')}</span>
+              </div>
+            )}
             {enderecoFormatado && (
               <div className="col-span-2">
                 <span style={fieldLabel}>Endereço</span>
                 <span style={fieldValue}>{enderecoFormatado}</span>
+              </div>
+            )}
+            {enderecoEntregaFormatado && (
+              <div className="col-span-2">
+                <span style={fieldLabel}>Endereço de entrega</span>
+                <span style={fieldValue}>{enderecoEntregaFormatado}</span>
+              </div>
+            )}
+            {(contact.pix || contact.dados_bancarios) && (
+              <div className="col-span-2">
+                <span style={fieldLabel}>Dados financeiros</span>
+                <span style={fieldValue}>
+                  {[
+                    contact.pix && `PIX: ${contact.pix}`,
+                    contact.dados_bancarios?.banco && `${contact.dados_bancarios.banco} · ag. ${contact.dados_bancarios.agencia ?? '—'} · cc ${contact.dados_bancarios.conta ?? '—'}`,
+                  ].filter(Boolean).join(' · ') || '—'}
+                </span>
+              </div>
+            )}
+            {contact.como_conheceu && (
+              <div className="col-span-2">
+                <span style={fieldLabel}>Como conheceu</span>
+                <span style={fieldValue}>{contact.como_conheceu}</span>
               </div>
             )}
             {contact.observacao && (
@@ -192,6 +244,10 @@ export function ViewContato({ contact, pedidosCompra, pedidosVenda }: Props) {
                 </div>
               </div>
             )}
+            <div className="col-span-2">
+              <span style={fieldLabel}>Autorização LGPD</span>
+              <span style={fieldValue}>{contact.lgpd_autorizado ? 'Autorizou o uso dos dados' : 'Não autorizado'}</span>
+            </div>
           </div>
         </div>
 
