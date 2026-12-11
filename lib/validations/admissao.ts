@@ -105,8 +105,19 @@ export const CAMPOS_EXAME = [
   { campo: 'orientacoes', descricao: 'Orientações' },
 ] as const
 
-type CampoModelo = CampoCarta | (typeof CAMPOS_EXAME)[number]['campo']
-const CAMPOS_CONHECIDOS = new Set<string>([...CAMPOS_CARTA, ...CAMPOS_EXAME].map((c) => c.campo))
+/** Campos do comunicado de desligamento (rescisão); ficam aqui para o preencherModelo conhecê-los */
+export const CAMPOS_COMUNICADO = [
+  { campo: 'nome', descricao: 'Nome do funcionário' },
+  { campo: 'empresa', descricao: 'Nome da empresa' },
+  { campo: 'cargo', descricao: 'Cargo' },
+  { campo: 'tipo_desligamento', descricao: 'Tipo de desligamento' },
+  { campo: 'aviso_previo', descricao: 'Aviso prévio' },
+  { campo: 'data_comunicacao', descricao: 'Data da comunicação' },
+  { campo: 'ultimo_dia', descricao: 'Último dia de trabalho' },
+] as const
+
+type CampoModelo = CampoCarta | (typeof CAMPOS_EXAME)[number]['campo'] | (typeof CAMPOS_COMUNICADO)[number]['campo']
+const CAMPOS_CONHECIDOS = new Set<string>([...CAMPOS_CARTA, ...CAMPOS_EXAME, ...CAMPOS_COMUNICADO].map((c) => c.campo))
 
 /** Troca os campos {nome}, {cargo}… pelos valores; os vazios viram "A combinar" */
 export function preencherModelo(modelo: string, valores: Partial<Record<CampoModelo, string>>) {

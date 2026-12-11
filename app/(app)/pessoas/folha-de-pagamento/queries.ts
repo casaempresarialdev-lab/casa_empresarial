@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { generateRange } from '@/lib/escala/generate'
 import { somarDias } from '@/lib/escala/periodo'
-import { CONFIG_FOLHA_PADRAO, adicionalDaPessoa, diasDsr, insalubridadeDoCargo, periodoApuracao, vencimentosFolha, type ConfigFolha } from '@/lib/folha/config'
+import { CONFIG_FOLHA_PADRAO, DSR_HABILITADO, comTravas, adicionalDaPessoa, diasDsr, insalubridadeDoCargo, periodoApuracao, vencimentosFolha, type ConfigFolha } from '@/lib/folha/config'
 import { apurarPonto, divisorHoras, type AjustesFolha, type ApuracaoPonto, type InsumosFolha, type RegistroPonto } from '@/lib/folha/calculo'
 import type { ReciboFerias } from '@/lib/folha/recibos'
 import type { BeneficioCalculo } from '@/lib/beneficios-calculo'
@@ -34,7 +34,7 @@ export type FolhaDoMes = {
 export async function getConfigFolha(companyId: string): Promise<ConfigFolha> {
   const { data, error } = await createAdminClient().from('payroll_settings').select('*').eq('company_id', companyId).maybeSingle()
   if (error) console.error('[folha] configuração indisponível:', error.message)
-  return { ...CONFIG_FOLHA_PADRAO, ...((data ?? {}) as Partial<ConfigFolha>) }
+  return comTravas({ ...CONFIG_FOLHA_PADRAO, ...((data ?? {}) as Partial<ConfigFolha>) })
 }
 
 type Funcionario = {
@@ -165,7 +165,7 @@ export async function montarFolha(companyId: string, mesAno: string): Promise<Fo
     return { ...legado, recibo }
   }
 
-  const dsr = config.dsr_reflexo_ativo || config.dsr_desconta_falta
+  const dsr = DSR_HABILITADO && (config.dsr_reflexo_ativo || config.dsr_desconta_falta)
     ? { ...diasDsr(periodo.inicio, periodo.fim, feriados), reflexo: config.dsr_reflexo_ativo, descontaFalta: config.dsr_desconta_falta }
     : undefined
   const noturno = config.noturno_ativo ? { pct: Number(config.noturno_percentual), reduzida: config.noturno_hora_reduzida } : undefined

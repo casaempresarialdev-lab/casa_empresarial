@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireGestor } from '@/lib/auth/gestor'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { avisarExame } from '@/lib/admissao-email'
+import { enviarComunicadoDesligamento } from '@/lib/rescisao-email'
 import { anexosDoEmail, colunasAnexos, conferirAnexos, lerEncaminhamento, removerAnexos, resumoAnexos, subirAnexos } from '@/lib/exame-encaminhamento'
 import { anotarRescisao, seguirEtapaRescisao, type Autor } from '@/lib/rescisao-fluxo'
 import { documentosDoFuncionario, enviarParaContabilidade, erroEnvio, fichaDoFormulario, lembrarEmails, lerEmails } from '@/lib/contabilidade-email'
@@ -189,12 +190,47 @@ export async function registrarAvisoPrevioAction(companyId: string, id: string, 
     companyId, rescisaoId: id, autor,
     texto: `Aviso prévio ${modalidadeAvisoLabel(d.modalidade).toLowerCase()}: comunicado em ${fmtData(d.comunicacao)}, ${d.dias} dias, último dia ${fmtData(d.ultimo_dia)}.`,
   })
-  return seguir(admin, companyId, r, autor, R_AVISO, {
+  const res = await seguir(admin, companyId, r, autor, R_AVISO, {
     aviso_modalidade: d.modalidade,
     aviso_comunicacao: d.comunicacao,
     aviso_dias: Number(d.dias),
     ultimo_dia: d.ultimo_dia,
   })
+  if ('error' in res) return res
+
+  // Aviso registrado: o comunicado de desligamento vai por e-mail (texto das configurações); falha no envio não desfaz o aviso
+  let email: 'enviado' | 'falhou' | 'desligado' | 'sem_email' = 'desligado'
+  if (d.enviar_comunicado) {
+    if (!r.email) email = 'sem_email'
+    else {
+      const [config, { data: rescisao }] = await Promise.all([
+        getConfigRescisao(companyId),
+        admin.from('employee_terminations').select('tipo').eq('id', id).maybeSingle(),
+      ])
+      const modalidade = modalidadeAvisoLabel(d.modalidade)
+      const envio = await enviarComunicadoDesligamento({
+        companyId,
+        assunto: config.comunicado_assunto,
+        modelo: config.comunicado_modelo,
+        nome: r.nome,
+        email: r.email,
+        cargo: r.cargo,
+        tipoDesligamento: tipoDesligamentoLabel((rescisao?.tipo as string | undefined) ?? ''),
+        avisoPrevio: d.modalidade === 'trabalhado' ? `${modalidade}, ${d.dias} dias` : modalidade,
+        comunicacao: d.comunicacao,
+        ultimoDia: d.ultimo_dia,
+      })
+      email = envio.status === 'enviado' ? 'enviado' : 'falhou'
+      if (email === 'enviado') {
+        // Sem a migration 20261211000123 a coluna não existe: o envio fica só na linha do tempo
+        await admin.from('employee_terminations').update({ comunicado_enviado_em: new Date().toISOString() }).eq('id', id)
+        await anotarRescisao(admin, { companyId, rescisaoId: id, autor, texto: `Comunicado de desligamento enviado por e-mail para ${r.email}.` })
+        revalidar(id)
+      }
+    }
+  }
+
+  return { ...res, email }
 }
 
 // ── Exame demissional ────────────────────────────────────────────────────────

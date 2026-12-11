@@ -7,14 +7,21 @@ import type { ConfigFerias } from '@/lib/ferias/regras'
 export type ConfigFolha = ConfigFerias & {
   /** Sem dia de corte, a apuração é o mês cheio */
   dia_corte: number | null
-  pagamento_tipo: 'dia_util' | 'dia_fixo'
+  /** Nº dia útil do mês seguinte, dia fixo ou último dia útil do próprio mês */
+  pagamento_tipo: 'dia_util' | 'dia_fixo' | 'ultimo_dia_util'
+  /** Nº do dia útil ou o dia fixo (1 a 31; em mês mais curto, o último dia) */
   pagamento_dia: number
+  /** Dia fixo: no mês da competência ou no seguinte (migration 20261211000124) */
+  pagamento_mes: 'competencia' | 'seguinte'
   adiantamento_ativo: boolean
+  /** Sempre no mês da competência */
   adiantamento_dia: number
   adiantamento_percentual: number
   guias_dia: number
   /** Sem dia próprio, vence junto com o salário */
   beneficios_dia: number | null
+  /** Dia próprio dos benefícios: antes do mês começar (anterior), no próprio mês ou no seguinte */
+  beneficios_mes: 'anterior' | 'competencia' | 'seguinte'
   he_percentual: number
   he_feriado_percentual: number
   he_domingo_percentual: number
@@ -56,25 +63,66 @@ export function adicionalDaPessoa(f: { adicional_risco?: string | null; tem_peri
 }
 
 /**
+ * Insalubridade desligada por enquanto (decisão de 2026-12-11): some do cargo, da ficha e das regras da folha,
+ * e a folha, as férias e o 13º não calculam o adicional. Periculosidade continua. O que estiver salvo
+ * (no cargo, na ficha e em payroll_settings) é mantido; para religar, troque para true.
+ */
+export const INSALUBRIDADE_HABILITADA = false
+
+const ehInsalubridade = (a: string | null | undefined) => !!a?.startsWith('insalubridade')
+
+/** Adicionais que aparecem para escolher; o valor já salvo continua na lista para o campo não ficar em branco */
+export function adicionaisParaEscolher(atual?: string | null): AdicionalCargo[] {
+  const todos: AdicionalCargo[] = ['nenhum', 'insalubridade_10', 'insalubridade_20', 'insalubridade_40', 'periculosidade']
+  return INSALUBRIDADE_HABILITADA ? todos : todos.filter((a) => !ehInsalubridade(a) || a === atual)
+}
+
+/** Adicional que conta para a folha e aparece nas listas (insalubridade desligada vira "nenhum") */
+export const adicionalEfetivo = (a: AdicionalCargo): AdicionalCargo => (INSALUBRIDADE_HABILITADA || !ehInsalubridade(a) ? a : 'nenhum')
+
+/**
  * Insalubridade do cargo no valor do mês. "fator" é a parte do mês paga (admissão no meio do mês).
  * Periculosidade é calculada sobre o salário em calcularFolha.
  */
 export function insalubridadeDoCargo(adicional: string | null | undefined, cfg: Pick<ConfigFolha, 'insalubridade_base' | 'salario_minimo'>, salarioCheio: number, fator = 1) {
+  if (!INSALUBRIDADE_HABILITADA) return undefined
   const pct = adicional === 'insalubridade_10' ? 10 : adicional === 'insalubridade_20' ? 20 : adicional === 'insalubridade_40' ? 40 : 0
   if (!pct) return undefined
   const base = cfg.insalubridade_base === 'salario_base' ? salarioCheio : Number(cfg.salario_minimo)
   return { pct, valor: Math.round(base * (pct / 100) * fator * 100) / 100 }
 }
 
+/**
+ * DSR desligado por enquanto (decisão de 2026-12-11): a configuração fica oculta e a folha não calcula
+ * o reflexo nem o DSR perdido. O que estiver salvo em payroll_settings é mantido; para religar, troque para true.
+ * Folhas já fechadas mantêm os valores do fechamento.
+ */
+export const DSR_HABILITADO = false
+
+/**
+ * Cálculo oficial pelo sistema desligado por enquanto (decisão de 2026-12-11): a contabilidade responde pelos valores
+ * e o holerite do colaborador é o PDF enviado por ela. O bloco "Fechamento e holerite" fica oculto nas configurações;
+ * o que estiver salvo em payroll_settings é mantido. Para religar, troque para true.
+ */
+export const CALCULO_SISTEMA_HABILITADO = false
+
+/** Aplica as travas acima à configuração salva */
+export function comTravas(cfg: ConfigFolha): ConfigFolha {
+  if (CALCULO_SISTEMA_HABILITADO) return cfg
+  return { ...cfg, responsavel_calculo: 'contabilidade', holerite_fonte: 'arquivo' }
+}
+
 export const CONFIG_FOLHA_PADRAO: ConfigFolha = {
   dia_corte: null,
   pagamento_tipo: 'dia_util',
   pagamento_dia: 5,
+  pagamento_mes: 'seguinte',
   adiantamento_ativo: false,
   adiantamento_dia: 20,
   adiantamento_percentual: 40,
   guias_dia: 20,
   beneficios_dia: null,
+  beneficios_mes: 'seguinte',
   he_percentual: 50,
   he_feriado_percentual: 100,
   he_domingo_percentual: 100,
@@ -124,20 +172,39 @@ function enesimoDiaUtil(prefixoMes: string, n: number, feriados: FeriadoEmpresa[
   return data
 }
 
+/** Dia do mês (AAAA-MM); passando do fim do mês, o último dia (ex.: 31 em fevereiro) */
+function diaDoMes(prefixoMes: string, dia: number) {
+  const [ano, mes] = prefixoMes.split('-').map(Number)
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate()
+  return `${prefixoMes}-${pad(Math.min(dia, ultimo))}`
+}
+
+/** Último dia de expediente bancário do mês (salário no fim do mês) */
+function ultimoDiaUtil(prefixoMes: string, feriados: FeriadoEmpresa[]) {
+  let data = diaDoMes(prefixoMes, 31)
+  while (!ehDiaBancario(data, feriados)) data = somarDias(data, -1)
+  return data
+}
+
 /** Quando cada pagamento da competência vence */
 export function vencimentosFolha(mesAno: string, cfg: ConfigFolha, feriados: FeriadoEmpresa[]) {
-  const seguinte = periodoDoMes(`${mesAno}-01`).proximo.slice(0, 7)
-  const salario = cfg.pagamento_tipo === 'dia_util'
+  const meses = periodoDoMes(`${mesAno}-01`)
+  const seguinte = meses.proximo.slice(0, 7)
+  const anterior = meses.anterior.slice(0, 7)
+  const salario = cfg.pagamento_tipo === 'ultimo_dia_util'
+    ? ultimoDiaUtil(mesAno, feriados)
+    : cfg.pagamento_tipo === 'dia_util'
     ? enesimoDiaUtil(seguinte, cfg.pagamento_dia, feriados)
-    : `${seguinte}-${pad(cfg.pagamento_dia)}`
+    : diaDoMes(cfg.pagamento_mes === 'competencia' ? mesAno : seguinte, cfg.pagamento_dia)
 
   let guias = `${seguinte}-${pad(cfg.guias_dia)}`
   while (!ehDiaBancario(guias, feriados)) guias = somarDias(guias, -1)
 
+  const mesBeneficios = { anterior, competencia: mesAno, seguinte }[cfg.beneficios_mes ?? 'seguinte']
   return {
     salario,
-    adiantamento: `${mesAno}-${pad(cfg.adiantamento_dia)}`,
-    beneficios: cfg.beneficios_dia ? `${seguinte}-${pad(cfg.beneficios_dia)}` : salario,
+    adiantamento: diaDoMes(mesAno, cfg.adiantamento_dia),
+    beneficios: cfg.beneficios_dia ? diaDoMes(mesBeneficios, cfg.beneficios_dia) : salario,
     guias,
   }
 }

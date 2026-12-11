@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { periodoDoMes, somarDias } from '@/lib/escala/periodo'
-import { diasDsr, fmtDataBr, periodoApuracao, vencimentosFolha, type ConfigFolha } from '@/lib/folha/config'
+import { CALCULO_SISTEMA_HABILITADO, DSR_HABILITADO, INSALUBRIDADE_HABILITADA, diasDsr, fmtDataBr, periodoApuracao, vencimentosFolha, type ConfigFolha } from '@/lib/folha/config'
 import Link from 'next/link'
 import { toast } from '@/lib/toast'
 import { configFolhaSchema, type ConfigFolhaInput } from '@/lib/validations/folha'
@@ -20,6 +20,8 @@ const nomeMes = (mesAno: string) => MESES[Number(mesAno.slice(5, 7)) - 1]
 const dm = (iso: string) => `${iso.slice(8)}/${iso.slice(5, 7)}`
 const moeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const diaValido = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 28
+/** Datas de pagamento: até 31 (em mês mais curto, o último dia) */
+const diaDoMesValido = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 31
 const numeroValido = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0
 
 // Mês seguinte a uma competência
@@ -70,6 +72,8 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
       noturno_percentual: Number(inicial.noturno_percentual),
       salario_minimo: Number(inicial.salario_minimo),
       modo_periodo: inicial.dia_corte ? 'corte' : 'mes',
+      pagamento_mes: inicial.pagamento_mes ?? 'seguinte',
+      beneficios_quando: inicial.beneficios_dia ? (inicial.beneficios_mes ?? 'seguinte') : 'salario',
       holerite_modo: !inicial.holerite_ativo ? 'nao' : inicial.holerite_fonte,
     },
   })
@@ -82,13 +86,22 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
   const mes = nomeMes(mesAtual)
   const proximoMes = nomeMes(mesSeguinte)
 
-  const datasOk = diaValido(v.pagamento_dia) && diaValido(v.guias_dia) && (v.beneficios_dia === null || diaValido(v.beneficios_dia))
-  const venc = datasOk ? vencimentosFolha(mesAtual, { ...inicial, ...v, dia_corte: corte }, []) : null
+  const beneficiosProprios = v.beneficios_quando !== 'salario'
+  const datasOk = (v.pagamento_tipo === 'ultimo_dia_util' || diaDoMesValido(v.pagamento_dia)) && diaValido(v.guias_dia) && (!beneficiosProprios || diaDoMesValido(v.beneficios_dia))
+  const venc = datasOk
+    ? vencimentosFolha(mesAtual, {
+        ...inicial,
+        ...v,
+        dia_corte: corte,
+        beneficios_dia: beneficiosProprios ? v.beneficios_dia : null,
+        beneficios_mes: beneficiosProprios ? (v.beneficios_quando as ConfigFolha['beneficios_mes']) : 'seguinte',
+      }, [])
+    : null
   const limiteClt = vencimentosFolha(mesAtual, { ...inicial, pagamento_tipo: 'dia_util', pagamento_dia: 5 }, []).salario
   const guiasAntecipadas = venc && diaValido(v.guias_dia) && Number(venc.guias.slice(8)) !== v.guias_dia
 
   const tolerancia = numeroValido(v.tolerancia_minutos) ? v.tolerancia_minutos : null
-  const adiantamentoOk = diaValido(v.adiantamento_dia) && numeroValido(v.adiantamento_percentual)
+  const adiantamentoOk = diaDoMesValido(v.adiantamento_dia) && numeroValido(v.adiantamento_percentual)
   const heOk = numeroValido(v.he_percentual) && numeroValido(v.he_feriado_percentual) && numeroValido(v.he_domingo_percentual)
   const hora = (pct: number) => moeda(10 * (1 + pct / 100))
 
@@ -140,25 +153,69 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
         titulo="Datas de pagamento"
         descricao="Ao fechar a folha, cada lançamento entra no fluxo de caixa com o seu vencimento."
         explicacao={
-          <Explicacao alerta={venc && venc.salario > limiteClt ? `Esta data passa do limite da CLT, que seria ${fmtDataBr(limiteClt)}.` : !venc ? 'Preencha os dias com valores de 1 a 28.' : undefined}>
+          <Explicacao alerta={venc && venc.salario > limiteClt ? `Esta data passa do limite da CLT, que seria ${fmtDataBr(limiteClt)}.` : !venc ? 'Preencha os dias: salário e benefícios de 1 a 31, guias de 1 a 28.' : undefined}>
             {venc && (
               <>
                 <p>
                   A folha de <strong>{mes}</strong> paga os salários em <strong>{fmtDataBr(venc.salario)}</strong>
-                  {v.pagamento_tipo === 'dia_util' ? <>, o {v.pagamento_dia}º dia útil de {proximoMes} (sábado conta; domingo e feriado, não).</> : <>, dia {v.pagamento_dia} de {proximoMes}.</>}
+                  {v.pagamento_tipo === 'ultimo_dia_util' ? <>, o último dia útil de {mes} (sábado, domingo e feriado não contam).</>
+                    : v.pagamento_tipo === 'dia_util' ? <>, o {v.pagamento_dia}º dia útil de {proximoMes} (sábado conta; domingo e feriado, não).</>
+                    : <>, dia {v.pagamento_dia} de {v.pagamento_mes === 'competencia' ? mes : proximoMes}{v.pagamento_dia > 28 ? ' (em mês mais curto, o último dia)' : ''}.</>}
                 </p>
                 <p>FGTS, INSS e IRRF vencem em <strong>{fmtDataBr(venc.guias)}</strong>{guiasAntecipadas ? <>, antecipados porque o dia {v.guias_dia} não é dia útil.</> : '.'}</p>
-                <p>{v.beneficios_dia ? <>Os benefícios vencem em <strong>{fmtDataBr(venc.beneficios)}</strong>.</> : <>Os benefícios vencem junto com o salário.</>}</p>
+                <p>
+                  {beneficiosProprios
+                    ? <>Os benefícios de {mes} vencem em <strong>{fmtDataBr(venc.beneficios)}</strong>{v.beneficios_quando === 'anterior' ? ', antes do mês começar, para já serem usados no dia 1.' : '.'}</>
+                    : <>Os benefícios vencem junto com o salário.</>}
+                </p>
               </>
             )}
           </Explicacao>
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <Select label="Salário" options={[{ value: 'dia_util', label: 'Dia útil do mês seguinte' }, { value: 'dia_fixo', label: 'Dia fixo do mês seguinte' }]} {...register('pagamento_tipo')} />
-          <Input label={v.pagamento_tipo === 'dia_util' ? 'Qual dia útil' : 'Dia do mês'} type="number" min={1} max={28} error={errors.pagamento_dia?.message} hint={v.pagamento_tipo === 'dia_util' ? 'O limite da CLT é o 5º dia útil.' : undefined} {...register('pagamento_dia', { valueAsNumber: true })} />
+          <Select
+            label="Salário"
+            options={[
+              { value: 'ultimo_dia_util', label: 'Último dia útil do mês' },
+              { value: 'dia_util', label: 'Dia útil do mês seguinte' },
+              { value: 'dia_fixo', label: 'Dia fixo' },
+            ]}
+            {...register('pagamento_tipo')}
+          />
+          {v.pagamento_tipo === 'dia_util' && (
+            <Input label="Qual dia útil" type="number" min={1} max={20} error={errors.pagamento_dia?.message} hint="O limite da CLT é o 5º dia útil." {...register('pagamento_dia', { valueAsNumber: true })} />
+          )}
+          {v.pagamento_tipo === 'dia_fixo' && (
+            <>
+              <Input label="Dia do pagamento" type="number" min={1} max={31} error={errors.pagamento_dia?.message} hint="Ex.: dia 1, antes do 5º dia útil." {...register('pagamento_dia', { valueAsNumber: true })} />
+              <Select label="Em qual mês" options={[{ value: 'competencia', label: 'No próprio mês' }, { value: 'seguinte', label: 'No mês seguinte' }]} {...register('pagamento_mes')} />
+            </>
+          )}
           <Input label="Guias (FGTS, INSS, IRRF)" type="number" min={1} max={28} error={errors.guias_dia?.message} hint="Antecipa se não for dia útil." {...register('guias_dia', { valueAsNumber: true })} />
-          <Input label="Benefícios" type="number" min={1} max={28} error={errors.beneficios_dia?.message} hint="Em branco, vence com o salário." {...register('beneficios_dia', { setValueAs: numeroOuNulo })} />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <Select
+            label="Benefícios"
+            options={[
+              { value: 'salario', label: 'Junto com o salário' },
+              { value: 'anterior', label: 'Antes do mês começar' },
+              { value: 'competencia', label: 'No próprio mês' },
+              { value: 'seguinte', label: 'No mês seguinte' },
+            ]}
+            {...register('beneficios_quando')}
+          />
+          {beneficiosProprios && (
+            <Input
+              label="Dia dos benefícios"
+              type="number"
+              min={1}
+              max={31}
+              error={errors.beneficios_dia?.message}
+              hint={v.beneficios_quando === 'anterior' ? 'Ex.: dia 30, para usar a partir do dia 1.' : undefined}
+              {...register('beneficios_dia', { setValueAs: numeroOuNulo })}
+            />
+          )}
         </div>
       </Bloco>
 
@@ -166,7 +223,7 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
         titulo="Adiantamento"
         descricao="Valor pago durante o mês e descontado automaticamente no fechamento."
         explicacao={
-          <Explicacao alerta={v.adiantamento_ativo && !adiantamentoOk ? 'Informe o dia (1 a 28) e o percentual.' : undefined}>
+          <Explicacao alerta={v.adiantamento_ativo && !adiantamentoOk ? 'Informe o dia (1 a 31) e o percentual.' : undefined}>
             {!v.adiantamento_ativo ? (
               <p>Sem adiantamento: cada pessoa recebe o salário inteiro na data do pagamento.</p>
             ) : adiantamentoOk ? (
@@ -178,7 +235,17 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
         <Marcar titulo="A empresa paga adiantamento" descricao="Vale para CLT e menor aprendiz, e pode ser editado por pessoa na conferência." {...register('adiantamento_ativo')} />
         {v.adiantamento_ativo && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:max-w-md">
-            <Input label="Dia do pagamento" type="number" min={1} max={28} error={errors.adiantamento_dia?.message} {...register('adiantamento_dia', { valueAsNumber: true })} />
+            <Input
+              label="Dia do pagamento"
+              type="number"
+              min={1}
+              max={31}
+              error={errors.adiantamento_dia?.message}
+              hint={v.pagamento_tipo === 'ultimo_dia_util' || (v.pagamento_tipo === 'dia_fixo' && v.pagamento_mes === 'competencia')
+                ? 'Com o salário no fim do mês, costuma ser dia 15.'
+                : 'Com o salário no início do mês seguinte, costuma ser dia 20.'}
+              {...register('adiantamento_dia', { valueAsNumber: true })}
+            />
             <Input label="Percentual do salário" type="number" min={0} max={100} step="0.01" error={errors.adiantamento_percentual?.message} {...register('adiantamento_percentual', { valueAsNumber: true })} />
           </div>
         )}
@@ -200,7 +267,8 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
         </div>
       </Bloco>
 
-      <Bloco
+      {/* DSR oculto por enquanto (DSR_HABILITADO em lib/folha/config.ts): os valores salvos seguem no formulário, sem mudar */}
+      {DSR_HABILITADO && <Bloco
         titulo="DSR (descanso semanal remunerado)"
         descricao="Reflexo das horas extras no descanso e perda do descanso na semana com falta sem justificativa."
         explicacao={
@@ -218,7 +286,7 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
       >
         <Marcar titulo="Somar o DSR sobre horas extras e adicional noturno" descricao="Calculado sobre os dias úteis e os domingos e feriados do período de apuração." {...register('dsr_reflexo_ativo')} />
         <Marcar titulo="Descontar o DSR na semana com falta sem justificativa" descricao="Um dia de descanso por semana com falta. Pode ser editado por pessoa na conferência." {...register('dsr_desconta_falta')} />
-      </Bloco>
+      </Bloco>}
 
       <Bloco
         titulo="Adicional noturno"
@@ -251,10 +319,17 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
         )}
       </Bloco>
 
+      {/* Insalubridade oculta por enquanto (INSALUBRIDADE_HABILITADA em lib/folha/config.ts): fica só a periculosidade */}
       <Bloco
-        titulo="Insalubridade e periculosidade"
-        descricao="Aqui ficam as regras de cálculo. Quem recebe o adicional é definido no cargo e, nas exceções, na ficha da pessoa."
-        explicacao={
+        titulo={INSALUBRIDADE_HABILITADA ? 'Insalubridade e periculosidade' : 'Periculosidade'}
+        descricao={INSALUBRIDADE_HABILITADA
+          ? 'Aqui ficam as regras de cálculo. Quem recebe o adicional é definido no cargo e, nas exceções, na ficha da pessoa.'
+          : 'Quem recebe o adicional é definido no cargo e, nas exceções, na ficha da pessoa.'}
+        explicacao={!INSALUBRIDADE_HABILITADA ? (
+          <Explicacao>
+            <p>A periculosidade é de 30% sobre o salário e entra na base das horas extras, das férias e do 13º.</p>
+          </Explicacao>
+        ) : (
           <Explicacao alerta={!minimoOk ? 'Informe o salário mínimo.' : undefined}>
             {minimoOk && (
               <p>{v.insalubridade_base === 'salario_minimo'
@@ -263,12 +338,14 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
             )}
             <p>A periculosidade é de 30% sobre o salário. A CLT não deixa receber os dois: se a pessoa tiver direito aos dois, vale o maior. Os adicionais entram na base das horas extras, das férias e do 13º.</p>
           </Explicacao>
-        }
+        )}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:max-w-xl">
-          <Select label="Base da insalubridade" options={[{ value: 'salario_minimo', label: 'Salário mínimo' }, { value: 'salario_base', label: 'Salário da pessoa (convenção)' }]} {...register('insalubridade_base')} />
-          <Input label="Salário mínimo" type="number" min={1} step="0.01" error={errors.salario_minimo?.message} {...register('salario_minimo', { valueAsNumber: true })} />
-        </div>
+        {INSALUBRIDADE_HABILITADA && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:max-w-xl">
+            <Select label="Base da insalubridade" options={[{ value: 'salario_minimo', label: 'Salário mínimo' }, { value: 'salario_base', label: 'Salário da pessoa (convenção)' }]} {...register('insalubridade_base')} />
+            <Input label="Salário mínimo" type="number" min={1} step="0.01" error={errors.salario_minimo?.message} {...register('salario_minimo', { valueAsNumber: true })} />
+          </div>
+        )}
         <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
           {adicionais.cargos || adicionais.excecoes
             ? [adicionais.cargos && `${adicionais.cargos} ${adicionais.cargos === 1 ? 'cargo' : 'cargos'} com adicional`, adicionais.excecoes && `${adicionais.excecoes} ${adicionais.excecoes === 1 ? 'pessoa' : 'pessoas'} com exceção na ficha`].filter(Boolean).join(' · ')
@@ -278,7 +355,8 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
         </p>
       </Bloco>
 
-      <Bloco
+      {/* Oculto por enquanto (CALCULO_SISTEMA_HABILITADO em lib/folha/config.ts): a contabilidade calcula e o holerite é o PDF dela */}
+      {CALCULO_SISTEMA_HABILITADO && <Bloco
         titulo="Fechamento e holerite"
         descricao="Quem responde pelos números e o que o colaborador consegue ver."
         explicacao={
@@ -310,7 +388,7 @@ export function ConfigFolhaForm({ companyId, inicial, adicionais }: { companyId:
             {...register('holerite_modo')}
           />
         </div>
-      </Bloco>
+      </Bloco>}
 
       <div className="flex justify-end">
         <Button type="submit" loading={isSubmitting}>Salvar</Button>

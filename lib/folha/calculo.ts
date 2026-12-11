@@ -318,6 +318,8 @@ export function calcularFolha(i: InsumosFolha, ponto: ApuracaoPonto, ajustes: Aj
     dsr_perdido: i.dsr?.descontaFalta ? (ponto.semanasComFalta ?? 0) : 0,
   }
   const valores: ValoresFolha = { ...automaticos, ...ajustes }
+  // Sem o desconto do DSR na folha (desligado nas configurações ou oculto), um ajuste antigo não desconta
+  if (!i.dsr?.descontaFalta) valores.dsr_perdido = 0
 
   // DSR: as horas extras e o adicional noturno refletem no descanso (Súmula 172 do TST)
   const variaveis = centavos(valores.horas_extras + valores.horas_extras_feriado + valores.horas_extras_domingo + valores.adicional_noturno)
