@@ -13,6 +13,7 @@ import { ETAPA_FINAL } from '../../admissao/etapas'
 import type { Employee } from '../queries'
 import { IniciarRescisao } from '../../rescisao/components/iniciar-rescisao'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
+import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 // Mesmo critério da Documentação: "vencendo" = até 30 dias
 const VENCENDO_DIAS = 30
 
@@ -159,7 +160,7 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
     setFaixaFiltro('todas')
   }
 
-  // Resumo do título/subtítulo (sempre sobre os ativos, sem os filtros da lista)
+  // Números dos cards (sempre sobre os ativos, sem os filtros da lista)
   const porTipo = Object.entries(
     ativos.reduce<Record<string, number>>((acc, e) => {
       const t = e.tipo_contrato ? TIPO_LABEL[e.tipo_contrato] : 'Sem tipo'
@@ -179,20 +180,6 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
   const folhaMensal = ativos.reduce((s, e) => s + (e.salario ?? e.valor_servico ?? 0), 0)
 
   const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
-
-  // Subtítulo: composição da equipe + pendências (em destaque)
-  const composicao = [
-    porTipo.map(([t, n]) => `${n} ${t}`).join(', '),
-    emExperiencia.length > 0 && `${emExperiencia.length} em experiência`,
-    deFerias > 0 && `${deFerias} de férias`,
-    afastados > 0 && plural(afastados, 'afastado', 'afastados'),
-    folhaMensal > 0 && `${formatMoney(folhaMensal)}/mês em salários`,
-  ].filter(Boolean) as string[]
-  const pendencias = [
-    feriasVencidas > 0 && { texto: plural(feriasVencidas, 'férias vencida', 'férias vencidas'), cor: '#B91C1C' },
-    feriasAlerta.length - feriasVencidas > 0 && { texto: `${feriasAlerta.length - feriasVencidas} férias vencendo em ${VENCENDO_DIAS} dias`, cor: '#B45309' },
-    experienciaTerminando > 0 && { texto: `${plural(experienciaTerminando, 'experiência termina', 'experiências terminam')} em ${VENCENDO_DIAS} dias`, cor: '#B45309' },
-  ].filter(Boolean) as { texto: string; cor: string }[]
 
   // Status: caixas agrupadas em Ativos / Inativos, com a contagem de cada um
   const todos = [...ativos, ...inativos]
@@ -248,30 +235,48 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
         </div>
       </div>
 
+      {/* Números da equipe (sempre sobre os ativos, sem os filtros da lista) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 mb-6">
+        <SummaryCard
+          icon="users"
+          title="Funcionários ativos"
+          value={ativos.length}
+          caption={[
+            porTipo.map(([t, n]) => `${n} ${t}`).join(', '),
+            afastados > 0 && plural(afastados, 'afastado', 'afastados'),
+            inativos.length > 0 && `+ ${plural(inativos.length, 'inativo', 'inativos')}`,
+          ].filter(Boolean).join(' · ') || 'Nenhum funcionário admitido ainda'}
+        />
+        <SummaryCard
+          icon="alarm"
+          title="Em experiência"
+          value={emExperiencia.length}
+          caption={experienciaTerminando > 0
+            ? `${plural(experienciaTerminando, 'termina', 'terminam')} em ${VENCENDO_DIAS} dias`
+            : `Nenhuma termina em ${VENCENDO_DIAS} dias`}
+          accent={experienciaTerminando > 0 ? 'yellow' : undefined}
+          delay={60}
+        />
+        <SummaryCard
+          icon="calendar"
+          title="Férias"
+          value={feriasAlerta.length}
+          caption={[
+            feriasVencidas > 0 ? plural(feriasVencidas, 'vencida', 'vencidas') : null,
+            feriasAlerta.length - feriasVencidas > 0 ? `${feriasAlerta.length - feriasVencidas} vencendo em ${VENCENDO_DIAS} dias` : null,
+            deFerias > 0 ? `${deFerias} de férias agora` : null,
+          ].filter(Boolean).join(' · ') || 'Nenhuma férias pedindo atenção'}
+          accent={feriasVencidas > 0 ? 'red' : feriasAlerta.length > 0 ? 'yellow' : undefined}
+          delay={120}
+        />
+        <SummaryCard icon="dollar" title="Salários" value={folhaMensal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} caption="por mês, somando os ativos" delay={180} />
+      </div>
+
       <div className="app-card p-5 flex flex-col gap-4">
-        {/* Título e subtítulo: tamanho e composição da equipe + pendências */}
-        <div>
-          {/* Título + "Nova admissão" alinhado à direita */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>
-              {ativos.length === 0 ? 'Nenhum funcionário ativo' : plural(ativos.length, 'funcionário ativo', 'funcionários ativos')}
-              {inativos.length > 0 && (
-                <span className="text-sm font-normal ml-2" style={{ fontFamily: 'Inter', color: 'var(--color-text-muted)' }}>
-                  + {plural(inativos.length, 'inativo', 'inativos')}
-                </span>
-              )}
-            </h2>
-            <AddButton onClick={() => router.push('/pessoas/admissao/novo')} label="Nova admissão" />
-          </div>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-            {composicao.join(' · ') || 'Nenhum funcionário admitido ainda.'}
-            {pendencias.map((p) => (
-              <span key={p.texto}>
-                {' · '}
-                <span className="font-semibold" style={{ color: p.cor }}>{p.texto}</span>
-              </span>
-            ))}
-          </p>
+        {/* Quantos aparecem na lista + "Nova admissão" alinhado à direita */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold" style={{ color: 'var(--color-sidebar-text)' }}>{plural(rows.length, 'pessoa na lista', 'pessoas na lista')}</p>
+          <AddButton onClick={() => router.push('/pessoas/admissao/novo')} label="Nova admissão" />
         </div>
 
         {/* Filtros (status, contrato, faixa salarial) + pesquisa geral */}

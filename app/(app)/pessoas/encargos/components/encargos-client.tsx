@@ -13,14 +13,16 @@ import { Tabs } from '@/components/ui/form-steps'
 import { Icon } from '@/components/ui/icon'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import { toast } from '@/lib/toast'
-import { custoEmpresaMensal } from '@/lib/beneficios-calculo'
+import { SeletorMes, SeloFolha, rotuloMes } from '@/components/ui/seletor-mes'
 import { iniciais } from '../../funcionarios/components/ficha/ficha-config'
 import { deleteAliquotaAction, seedDefaultAliquotasAction } from '../actions'
-import type { EmployeeEncargo, AliquotaRow } from '../queries'
+import type { AliquotaRow } from '../queries'
+import type { CustoPessoaMes, CustosDoMes } from '../../folha-de-pagamento/queries-custos'
 import { ModalAliquota } from './modal-aliquota'
 
 interface Props {
-  employees: EmployeeEncargo[]
+  /** Encargos e benefícios do mês escolhido, do cálculo da Folha */
+  custos: CustosDoMes
   aliquotas: AliquotaRow[]
   companyId: string
 }
@@ -36,21 +38,6 @@ const FALLBACK_ALIQUOTAS: AliquotaRow[] = [
 
 const ehFgts = (a: AliquotaRow) => a.nome.toUpperCase().includes('FGTS')
 
-function calcFgts(salario: number, aliquotas: AliquotaRow[]): number {
-  const fgts = aliquotas.find(a => a.ativo && ehFgts(a))
-  return salario * ((fgts?.percentual ?? 8) / 100)
-}
-
-function calcOutrosEncargos(salario: number, aliquotas: AliquotaRow[]): number {
-  return aliquotas
-    .filter(a => a.ativo && !ehFgts(a))
-    .reduce((s, a) => s + salario * (a.percentual / 100), 0)
-}
-
-function calcBeneficios(emp: EmployeeEncargo): number {
-  return emp.employee_benefits.reduce((sum, eb) => sum + custoEmpresaMensal(eb.benefit, eb.valor_override, emp.salario), 0)
-}
-
 function fmtCurrency(v: number) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
@@ -59,28 +46,23 @@ function fmtPct(v: number) {
   return `${v.toFixed(2).replace('.', ',')}%`
 }
 
-function buildCustoCsv(employees: EmployeeEncargo[], aliquotas: AliquotaRow[]): string {
+function buildCustoCsv(pessoas: CustoPessoaMes[]): string {
   const header = [
-    'Funcionário', 'Cargo', 'Salário', 'FGTS (8%)', 'Outros Encargos', 'Total Encargos',
+    'Funcionário', 'Cargo', 'Remuneração', 'FGTS', 'Outros Encargos', 'Total Encargos',
     'Benefícios Patronais', 'Custo Total',
   ].join(';')
+  const num = (v: number) => v.toFixed(2).replace('.', ',')
 
-  const rows = employees.map(emp => {
-    const sal  = emp.salario ?? 0
-    const fgts = calcFgts(sal, aliquotas)
-    const out  = calcOutrosEncargos(sal, aliquotas)
-    const ben  = calcBeneficios(emp)
-    return [
-      emp.nome,
-      emp.cargo ?? '',
-      sal.toFixed(2).replace('.', ','),
-      fgts.toFixed(2).replace('.', ','),
-      out.toFixed(2).replace('.', ','),
-      (fgts + out).toFixed(2).replace('.', ','),
-      ben.toFixed(2).replace('.', ','),
-      (sal + fgts + out + ben).toFixed(2).replace('.', ','),
-    ].join(';')
-  })
+  const rows = pessoas.map(p => [
+    p.nome,
+    p.cargo ?? '',
+    num(p.remuneracao),
+    num(p.fgts),
+    num(p.outrosEncargos),
+    num(p.fgts + p.outrosEncargos),
+    num(p.custoBeneficios),
+    num(p.custoTotal),
+  ].join(';'))
 
   return [header, ...rows].join('\n')
 }
@@ -113,7 +95,8 @@ function Valor({ rotulo, valor }: { rotulo: string; valor: number }) {
 }
 
 // Encargos: custo de cada funcionário para a empresa e as alíquotas usadas no cálculo. Ações dentro da caixa, como nas demais telas.
-export function EncargosClient({ employees, aliquotas, companyId }: Props) {
+export function EncargosClient({ custos, aliquotas, companyId }: Props) {
+  const employees = custos.pessoas
   const router = useRouter()
   const [aba, setAba] = useState(0)
   const [busca, setBusca] = useState('')
@@ -133,10 +116,11 @@ export function EncargosClient({ employees, aliquotas, companyId }: Props) {
   const q = busca.toLowerCase()
   const visiveis = employees.filter(e => !q || e.nome.toLowerCase().includes(q) || (e.cargo ?? '').toLowerCase().includes(q))
 
-  const totalFolha      = employees.reduce((s, e) => s + (e.salario ?? 0), 0)
-  const totalFgts       = employees.reduce((s, e) => s + calcFgts(e.salario ?? 0, effectiveAliquotas), 0)
-  const totalOutrosEnc  = employees.reduce((s, e) => s + calcOutrosEncargos(e.salario ?? 0, effectiveAliquotas), 0)
-  const totalBeneficios = employees.reduce((s, e) => s + calcBeneficios(e), 0)
+  const totalFolha      = employees.reduce((s, e) => s + e.remuneracao, 0)
+  const totalFgts       = employees.reduce((s, e) => s + e.fgts, 0)
+  const totalOutrosEnc  = employees.reduce((s, e) => s + e.outrosEncargos, 0)
+  const totalBeneficios = employees.reduce((s, e) => s + e.custoBeneficios, 0)
+  const totalCusto      = employees.reduce((s, e) => s + e.custoTotal, 0)
 
   const abrirNovo = () => { setEditing(null); setModalOpen(true) }
   const abrirEdicao = (a: AliquotaRow) => { setEditing(a); setModalOpen(true) }
@@ -177,22 +161,23 @@ export function EncargosClient({ employees, aliquotas, companyId }: Props) {
 
       {aba === 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 mb-6">
-          <SummaryCard icon="users" title="Total de salários" value={fmtCurrency(totalFolha)} caption={`${employees.length} ${employees.length === 1 ? 'funcionário ativo' : 'funcionários ativos'}`} />
-          <SummaryCard icon="wallet" title="FGTS mensal" value={fmtCurrency(totalFgts)} caption={`${fmtPct(fgtsPct)} sobre o salário`} delay={60} />
-          <SummaryCard icon="file" title="Outros encargos e provisões" value={fmtCurrency(totalOutrosEnc)} caption={`${fmtPct(outrosPct)} sobre o salário`} delay={120} />
-          <SummaryCard icon="dollar" title="Custo total da empresa" value={fmtCurrency(totalFolha + totalFgts + totalOutrosEnc + totalBeneficios)} caption={`Inclui ${fmtCurrency(totalBeneficios)} de benefícios`} delay={180} />
+          <SummaryCard icon="users" title="Remuneração" value={fmtCurrency(totalFolha)} caption={`${rotuloMes(custos.mesAno)} · ${employees.length} ${employees.length === 1 ? 'pessoa na folha' : 'pessoas na folha'}`} />
+          <SummaryCard icon="wallet" title="FGTS" value={fmtCurrency(totalFgts)} caption={`${fmtPct(fgtsPct)} sobre a remuneração`} delay={60} />
+          <SummaryCard icon="file" title="Outros encargos e provisões" value={fmtCurrency(totalOutrosEnc)} caption={`${fmtPct(outrosPct)} sobre a remuneração`} delay={120} />
+          <SummaryCard icon="dollar" title="Custo total da empresa" value={fmtCurrency(totalCusto)} caption={`Inclui ${fmtCurrency(totalBeneficios)} de benefícios`} delay={180} />
         </div>
       )}
 
       {/* Custo por funcionário */}
       <div className={aba === 0 ? 'app-card p-5 flex flex-col gap-4' : 'hidden'}>
+        <SeletorMes mesAno={custos.mesAno}><SeloFolha fechada={custos.fechada} /></SeletorMes>
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={busca} onChange={setBusca} placeholder="Pesquisar por nome ou cargo..." />
           {busca && <FilterResult total={visiveis.length} onClear={() => setBusca('')} />}
           {employees.length > 0 && (
             <button
               type="button"
-              onClick={() => downloadCsv(buildCustoCsv(employees, effectiveAliquotas), 'custo-funcionarios.csv')}
+              onClick={() => downloadCsv(buildCustoCsv(employees), `custo-funcionarios-${custos.mesAno}.csv`)}
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-sm font-medium transition-colors hover:bg-gray-50 shrink-0"
               style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-secondary)' }}
             >
@@ -202,12 +187,12 @@ export function EncargosClient({ employees, aliquotas, companyId }: Props) {
         </div>
 
         <ul className="flex flex-col gap-3">
-          {visiveis.length === 0 && <ListEmpty>{employees.length === 0 ? 'Nenhum funcionário ativo com salário cadastrado.' : 'Nenhum funcionário encontrado.'}</ListEmpty>}
+          {visiveis.length === 0 && <ListEmpty>{employees.length === 0 ? 'Ninguém com salário na folha deste mês.' : 'Nenhum funcionário encontrado.'}</ListEmpty>}
           {visiveis.map(e => {
-            const sal  = e.salario ?? 0
-            const fgts = calcFgts(sal, effectiveAliquotas)
-            const out  = calcOutrosEncargos(sal, effectiveAliquotas)
-            const ben  = calcBeneficios(e)
+            const sal  = e.remuneracao
+            const fgts = e.fgts
+            const out  = e.outrosEncargos
+            const ben  = e.custoBeneficios
             const abrirFicha = () => router.push(`/pessoas/funcionarios/${e.id}`)
             return (
               <ListItem
@@ -216,21 +201,21 @@ export function EncargosClient({ employees, aliquotas, companyId }: Props) {
                 title={e.nome}
                 subtitle={
                   <>
-                    <span className="xl:hidden">Salário {fmtCurrency(sal)} · FGTS {fmtCurrency(fgts)} · Outros {fmtCurrency(out)} · Benefícios {fmtCurrency(ben)}</span>
+                    <span className="xl:hidden">Remuneração {fmtCurrency(sal)} · FGTS {fmtCurrency(fgts)} · Outros {fmtCurrency(out)} · Benefícios {fmtCurrency(ben)}</span>
                     <span className="hidden xl:inline">{e.cargo ?? 'Sem cargo informado'}</span>
                   </>
                 }
                 aside={
                   <>
                     <span className="hidden xl:grid grid-cols-4 gap-4 w-[28rem]">
-                      <Valor rotulo="Salário" valor={sal} />
+                      <Valor rotulo="Remuneração" valor={sal} />
                       <Valor rotulo="FGTS" valor={fgts} />
                       <Valor rotulo="Outros encargos" valor={out} />
                       <Valor rotulo="Benefícios" valor={ben} />
                     </span>
                     <span className="xl:w-28 text-right">
                       <span className="block text-[11px]" style={{ color: 'var(--color-text-muted)' }}>Custo total</span>
-                      <span className="block font-bold tabular-nums whitespace-nowrap" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>{fmtCurrency(sal + fgts + out + ben)}</span>
+                      <span className="block font-bold tabular-nums whitespace-nowrap" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>{fmtCurrency(e.custoTotal)}</span>
                     </span>
                   </>
                 }
@@ -243,7 +228,8 @@ export function EncargosClient({ employees, aliquotas, companyId }: Props) {
         </ul>
 
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          Estimativa. Os valores reais variam conforme RAT/FAP, atividade e regime tributário.
+          Mesmo cálculo da Folha de Pagamento do mês: remuneração com salário proporcional, horas extras, férias e faltas; benefícios pelos dias trabalhados.
+          {custos.fechada ? ' Folha fechada: valores do fechamento.' : ' Folha aberta: estimativa com a equipe e o ponto de agora.'} Os valores reais variam conforme RAT/FAP, atividade e regime tributário.
         </p>
       </div>
 

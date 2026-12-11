@@ -377,6 +377,8 @@ export function calcularFolha(i: InsumosFolha, ponto: ApuracaoPonto, ajustes: Aj
     outrosEncargos,
     transporte: soma(vt, 'oferecido'),
     alimentacao: soma(va, 'oferecido'),
+    /** Cada benefício no mês: valor (pelos dias trabalhados) e o desconto do colaborador */
+    beneficios: ofertas,
     custoBeneficios,
     custoTotal: centavos(baseInss + abonoFerias + fgts + outrosEncargos + custoBeneficios),
   }

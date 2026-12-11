@@ -1,13 +1,14 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getEncargosEmployees, getEncargosAliquotas } from './queries'
+import { getEncargosAliquotas } from './queries'
+import { getCustosDoMes, mesAnoDosParams } from '../folha-de-pagamento/queries-custos'
 import { EncargosClient } from './components/encargos-client'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
 export const dynamic = 'force-dynamic'
 
-export default async function EncargosPage() {
+export default async function EncargosPage({ searchParams }: { searchParams: Promise<{ mes?: string; ano?: string }> }) {
   await exigirAcessoPagina('pessoas.encargos')
 
   const supabase = await createClient()
@@ -18,14 +19,16 @@ export default async function EncargosPage() {
   const companyId = cookieStore.get('active_company_id')?.value
   if (!companyId) redirect('/empresa')
 
-  const [employees, aliquotas] = await Promise.all([
-    getEncargosEmployees(companyId),
+  // Mês escolhido (?mes=&ano=): mesmo cálculo da Folha de Pagamento daquele mês
+  const mesAno = mesAnoDosParams(await searchParams)
+  const [custos, aliquotas] = await Promise.all([
+    getCustosDoMes(companyId, mesAno),
     getEncargosAliquotas(companyId),
   ])
 
   return (
     <div className="w-full">
-      <EncargosClient employees={employees} aliquotas={aliquotas} companyId={companyId} />
+      <EncargosClient custos={custos} aliquotas={aliquotas} companyId={companyId} />
     </div>
   )
 }

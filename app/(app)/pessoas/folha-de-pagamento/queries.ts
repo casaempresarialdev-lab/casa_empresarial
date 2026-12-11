@@ -104,10 +104,11 @@ export async function montarFolha(companyId: string, mesAno: string): Promise<Fo
     .select(`*, employee_benefits(valor_override, benefit:benefit_id(*))`)
     .eq('company_id', companyId)
     .order('nome', { ascending: true })
-  // Mês fechado: quem estava na folha, mesmo que já tenha saído da empresa
+  // Mês fechado: quem estava na folha, mesmo que já tenha saído da empresa.
+  // Aberto: a equipe atual, sem quem só foi admitido depois do mês.
   consulta = fechada
     ? consulta.in('id', fechados.map((l) => l.employee_id))
-    : consulta.in('status', ['ativo', 'experiencia', 'ferias', 'afastado']).gt('salario', 0)
+    : consulta.in('status', ['ativo', 'experiencia', 'ferias', 'afastado']).gt('salario', 0).or(`data_admissao.is.null,data_admissao.lte.${fim}`)
 
   const config = await getConfigFolha(companyId)
   const periodo = periodoApuracao(mesAno, config)
