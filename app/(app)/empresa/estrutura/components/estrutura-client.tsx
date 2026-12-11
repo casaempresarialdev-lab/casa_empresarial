@@ -13,6 +13,7 @@ import { excluirCargoAction, excluirDepartamentoAction } from '../actions'
 import { corDepartamento, faixaSalarial, type Cargo, type Departamento } from '../tipos'
 import { ModalCargo, ModalDepartamento, type AberturaCargo } from './modais-estrutura'
 import { Organograma } from './organograma'
+import type { Company } from '../../queries'
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
@@ -23,7 +24,7 @@ function Bolinha({ id }: { id: string }) {
 }
 
 // Pessoas → Organograma: organograma, departamentos e cargos, que alimentam Vagas e a ficha da Equipe
-export function EstruturaClient({ companyId, departamentos, cargos, ativa }: { companyId: string; departamentos: Departamento[]; cargos: Cargo[]; ativa: boolean }) {
+export function EstruturaClient({ companyId, company, departamentos, cargos, ativa }: { companyId: string; company: Company | null; departamentos: Departamento[]; cargos: Cargo[]; ativa: boolean }) {
   const router = useRouter()
   const [aba, setAba] = useState(0)
 
@@ -66,6 +67,7 @@ export function EstruturaClient({ companyId, departamentos, cargos, ativa }: { c
       <div className={aba === 0 ? undefined : 'hidden'}>
         <Organograma
           companyId={companyId}
+          company={company}
           departamentos={departamentos}
           cargos={cargos}
           visivel={ativa && aba === 0}

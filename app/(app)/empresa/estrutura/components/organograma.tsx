@@ -6,6 +6,8 @@ import { AddButton } from '@/components/ui/add-button'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
 import { Icon } from '@/components/ui/icon'
 import { toast } from '@/lib/toast'
+import { baixarArquivo } from '@/lib/export/escala-export'
+import type { Company } from '../../queries'
 import { iniciais } from '../../../pessoas/funcionarios/components/ficha/ficha-config'
 import { moverCargoAction } from '../actions'
 import { corDepartamento, descendentesDe, type Cargo, type Departamento, type Ocupante } from '../tipos'
@@ -46,6 +48,37 @@ function Fotos({ pessoas }: { pessoas: Ocupante[] }) {
       {resto > 0 && <span className="text-xs font-semibold ml-1.5" style={{ color: 'var(--color-text-muted)' }}>+{resto}</span>}
     </span>
   )
+}
+
+/**
+ * Fotos das pessoas que aparecem no PDF, já recortadas em círculo e reduzidas (PNG em data URL).
+ * O PDF só lê JPG/PNG; passar pelo canvas aceita qualquer formato. Foto que não carrega fica de fora (o PDF usa as iniciais).
+ */
+async function fotosParaPdf(cargos: Cargo[]): Promise<Record<string, string>> {
+  const LADO = 96
+  const pessoas = cargos.flatMap((c) => c.ocupantes.slice(0, 2)).filter((p) => p.foto)
+  const pares = await Promise.all(pessoas.map(async (p) => {
+    try {
+      const img = new Image()
+      img.crossOrigin = 'anonymous'
+      img.src = p.foto!
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = LADO
+      canvas.height = LADO
+      const g = canvas.getContext('2d')!
+      g.beginPath()
+      g.arc(LADO / 2, LADO / 2, LADO / 2, 0, Math.PI * 2)
+      g.clip()
+      // Corta o centro da foto em quadrado, como o object-cover da tela
+      const menor = Math.min(img.naturalWidth, img.naturalHeight)
+      g.drawImage(img, (img.naturalWidth - menor) / 2, (img.naturalHeight - menor) / 2, menor, menor, 0, 0, LADO, LADO)
+      return [p.id, canvas.toDataURL('image/png')] as const
+    } catch {
+      return null
+    }
+  }))
+  return Object.fromEntries(pares.filter((x) => x !== null))
 }
 
 type Contexto = {
@@ -151,8 +184,10 @@ function Ramo({ no, ctx, raiz, primeiro, ultimo }: { no: No; ctx: Contexto; raiz
   )
 }
 
-export function Organograma({ companyId, departamentos, cargos, onEditar, onNovo, visivel }: {
+export function Organograma({ companyId, company, departamentos, cargos, onEditar, onNovo, visivel }: {
   companyId: string
+  /** Marca e cor da empresa, para o cabeçalho do PDF */
+  company: Company | null
   departamentos: Departamento[]
   cargos: Cargo[]
   onEditar: (c: Cargo) => void
@@ -275,7 +310,24 @@ export function Organograma({ companyId, departamentos, cargos, onEditar, onNovo
     adicionarAbaixo: (c) => onNovo(c),
   }
 
-  const botaoZoom = 'w-9 h-9 flex items-center justify-center text-base font-semibold transition-colors hover:bg-gray-50 cursor-pointer'
+  // PDF com a árvore inteira (sem filtros nem ramos recolhidos)
+  const [exportando, setExportando] = useState(false)
+  async function baixarPdf() {
+    setExportando(true)
+    try {
+      await toast.promise((async () => {
+        const [{ pdf }, { OrganogramaPdf }] = await Promise.all([import('@react-pdf/renderer'), import('./organograma-pdf')])
+        const geradoEm = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        const fotos = await fotosParaPdf(cargos)
+        baixarArquivo(await pdf(<OrganogramaPdf company={company} cargos={cargos} fotos={fotos} geradoEm={geradoEm} />).toBlob(), 'Organograma.pdf')
+      })(), { loading: 'Gerando o PDF…', success: 'PDF baixado.', error: 'Não foi possível gerar o PDF.' })
+    } catch {
+      // A mensagem de erro já apareceu
+    }
+    setExportando(false)
+  }
+
+  const botaoZoom ='w-9 h-9 flex items-center justify-center text-base font-semibold transition-colors hover:bg-gray-50 cursor-pointer'
 
   return (
     <div className="flex flex-col gap-4">
@@ -284,7 +336,21 @@ export function Organograma({ companyId, departamentos, cargos, onEditar, onNovo
           <span className="font-semibold">{cargos.length} {cargos.length === 1 ? 'cargo' : 'cargos'}</span>
           <span style={{ color: 'var(--color-text-muted)' }}> · arraste um cargo sobre outro para mudar a quem ele responde</span>
         </p>
-        <AddButton onClick={() => onNovo(null)} label="Novo cargo" />
+        <div className="flex items-center gap-2">
+          {cargos.length > 0 && (
+            <button
+              type="button"
+              onClick={baixarPdf}
+              disabled={exportando}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-sm font-medium transition-colors hover:bg-gray-50 shrink-0 cursor-pointer disabled:opacity-50"
+              style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-secondary)' }}
+            >
+              <Icon name="download" size={15} />
+              Baixar PDF
+            </button>
+          )}
+          <AddButton onClick={() => onNovo(null)} label="Novo cargo" />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

@@ -5,6 +5,7 @@ import { exigirAcessoPagina } from '@/lib/auth/acesso'
 import { getViewerContext } from '@/lib/auth/viewer'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { getEstrutura } from '../../empresa/estrutura/queries'
+import { getCompany } from '../../empresa/queries'
 import { EstruturaClient } from '../../empresa/estrutura/components/estrutura-client'
 
 export const dynamic = 'force-dynamic'
@@ -24,7 +25,7 @@ export default async function OrganogramaPage() {
   const viewer = await getViewerContext(companyId)
   if (viewer?.isColaborador) redirect('/dashboard')
 
-  const { departamentos, cargos } = await getEstrutura(companyId)
+  const [{ departamentos, cargos }, company] = await Promise.all([getEstrutura(companyId), getCompany(companyId)])
 
   return (
     <div className="w-full">
@@ -32,7 +33,7 @@ export default async function OrganogramaPage() {
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Organograma</h1>
         <Breadcrumb />
       </div>
-      <EstruturaClient companyId={companyId} departamentos={departamentos} cargos={cargos} ativa />
+      <EstruturaClient companyId={companyId} company={company} departamentos={departamentos} cargos={cargos} ativa />
     </div>
   )
 }
