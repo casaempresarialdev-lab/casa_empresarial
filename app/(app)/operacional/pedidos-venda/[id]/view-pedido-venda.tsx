@@ -67,6 +67,11 @@ export function ViewPedidoVenda({ order, companyName, companyCnpj }: Props) {
 
   const subtotalItens = order.itens.reduce((sum, i) => sum + i.subtotal, 0)
 
+  const faltando: string[] = []
+  if (!order.vendedor_id) faltando.push('vendedor')
+  if (!order.forma_pagamento) faltando.push('forma de pagamento')
+  const pedidoIncompleto = faltando.length > 0 && order.status !== 'cancelado' && order.status !== 'recusado'
+
   const sectionTitle: React.CSSProperties = {
     color: 'var(--color-primary-darker)',
     fontSize: '0.8rem',
@@ -267,6 +272,40 @@ export function ViewPedidoVenda({ order, companyName, companyCnpj }: Props) {
           <Breadcrumb />
         </div>
       </div>
+
+      {pedidoIncompleto && (
+        <div
+          className="mb-4 flex items-center gap-3 px-4 py-3 rounded-lg"
+          style={{ backgroundColor: '#FEF9E7' }}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#D4AC0D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+            <path d="M8 1 1 14h14z" />
+            <path d="M8 6v3.5M8 11.5v.01" />
+          </svg>
+          <p className="text-sm" style={{ color: '#9A7D0A' }}>
+            Faltam informações neste pedido: {faltando.join(' e ')}.
+          </p>
+        </div>
+      )}
+
+      {order.service_order_id && (
+        <div
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg"
+          style={{ backgroundColor: 'var(--color-brand-light)' }}
+        >
+          <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+            Gerado automaticamente pela Ordem de Serviço vinculada. A edição é feita por lá.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push(`/operacional/ordens-de-servico/${order.service_order_id}`)}
+            className="text-sm font-semibold hover:underline shrink-0"
+            style={{ color: 'var(--color-brand)' }}
+          >
+            Abrir ordem de serviço →
+          </button>
+        </div>
+      )}
 
       <div className="space-y-4">
         {/* Cliente */}

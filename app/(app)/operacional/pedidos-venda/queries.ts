@@ -27,6 +27,8 @@ export type SaleOrder = {
   numero_nota: string | null
   created_at: string
   updated_at: string
+  /** Gerado automaticamente por uma Ordem de Serviço: só leitura aqui, a edição é pela ficha da ordem */
+  service_order_id: string | null
   cliente?: { nome: string; cpf_cnpj: string | null; tipo: string } | null
   vendedor?: { nome: string } | null
 }
@@ -58,6 +60,13 @@ export async function getSaleOrderById(id: string, companyId: string): Promise<S
   return data as unknown as SaleOrder
 }
 
+/** Pedido de Venda sincronizado por uma Ordem de Serviço (ver actions.ts de ordens-de-servico) */
+export async function getSaleOrderByServiceOrderId(serviceOrderId: string): Promise<{ id: string; numero: number } | null> {
+  const admin = createAdminClient()
+  const { data } = await admin.from('sale_orders').select('id, numero').eq('service_order_id', serviceOrderId).maybeSingle()
+  return data as { id: string; numero: number } | null
+}
+
 export async function getVendedores(companyId: string): Promise<{ id: string; nome: string }[]> {
   const admin = createAdminClient()
   const { data, error } = await admin
@@ -83,12 +92,14 @@ export async function getContacts(companyId: string) {
   return (data ?? []) as { id: string; nome: string; tipo: string }[]
 }
 
+// Só produtos: serviço entra em Pedido de Venda pela Ordem de Serviço, nunca direto por aqui
 export async function getActiveProducts(companyId: string) {
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('products')
     .select('id, nome, preco_venda, unidade_medida')
     .eq('company_id', companyId)
+    .eq('tipo', 'produto')
     .eq('ativo', true)
     .order('nome', { ascending: true })
 

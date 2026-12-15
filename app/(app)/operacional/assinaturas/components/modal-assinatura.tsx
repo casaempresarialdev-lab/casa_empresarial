@@ -13,13 +13,14 @@ interface Props {
   onClose: () => void
   companyId: string
   assinatura: Subscription | null
+  itemIdPadrao?: string
   clientes: { id: string; nome: string }[]
   items: SubscriptionItem[]
 }
 
 const labelStyle = { color: 'var(--color-text-secondary)', fontSize: '0.75rem', fontWeight: 500, marginBottom: 4, display: 'block' }
 
-export function ModalAssinatura({ open, onClose, companyId, assinatura, clientes, items }: Props) {
+export function ModalAssinatura({ open, onClose, companyId, assinatura, itemIdPadrao, clientes, items }: Props) {
   const router = useRouter()
   const [contactId, setContactId] = useState('')
   const [itemId, setItemId] = useState('')
@@ -34,12 +35,19 @@ export function ModalAssinatura({ open, onClose, companyId, assinatura, clientes
   useEffect(() => {
     if (!open) return
     setContactId(assinatura?.contact_id ?? '')
-    setItemId(assinatura?.subscription_item_id ?? '')
+    const itemInicial = assinatura?.subscription_item_id ?? itemIdPadrao ?? ''
+    setItemId(itemInicial)
     setIdentificador(assinatura?.identificador ?? '')
-    setValorMensal(assinatura ? String(assinatura.valor_mensal) : '')
-    setDiaVencimento(assinatura ? String(assinatura.dia_vencimento) : '')
+    if (assinatura) {
+      setValorMensal(String(assinatura.valor_mensal))
+      setDiaVencimento(String(assinatura.dia_vencimento))
+    } else {
+      const i = items.find((i) => i.id === itemInicial)
+      setValorMensal(i ? String(i.valor_mensal) : '')
+      setDiaVencimento(i ? String(i.dia_vencimento) : '')
+    }
     setError('')
-  }, [open, assinatura])
+  }, [open, assinatura, itemIdPadrao, items])
 
   function selecionarItem(id: string) {
     setItemId(id)

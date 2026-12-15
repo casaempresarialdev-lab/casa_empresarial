@@ -5,15 +5,14 @@ import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
-import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/filter-select'
 import { Icon } from '@/components/ui/icon'
 import { toast } from '@/lib/toast'
 import { cancelarOrdemAction, deleteServiceOrderAction, moverEtapaAction, reativarOrdemAction } from '../actions'
-import type { ServiceOrder, ServiceOrderStage } from '../queries'
+import { indiceEtapa, ETAPA_FINAL, type Etapa } from '../etapas'
+import type { ServiceOrder } from '../queries'
 import { ModalAgendamento } from './modal-agendamento'
-import { ModalColunas } from './modal-colunas'
 import { ModalOrdemServico } from './modal-ordem-servico'
 
 function formatBRL(val: number) {
@@ -48,19 +47,19 @@ function Selo({ texto, fundo, cor }: { texto: string; fundo: string; cor: string
 interface Props {
   orders: ServiceOrder[]
   contacts: { id: string; nome: string; tipo: string }[]
-  stages: ServiceOrderStage[]
+  etapas: Etapa[]
   funcionarios: { id: string; nome: string }[]
   produtos: { id: string; nome: string; unidade_medida: string }[]
   companyId: string
 }
 
-// Ordens de serviço — quadro Kanban com colunas personalizáveis. A etapa só muda aqui
-// (arrastando ou pelos botões de mover); a conclusão lança o recebimento no Fluxo de Caixa.
-export function OrdensServicoClient({ orders, contacts, stages, funcionarios, produtos, companyId }: Props) {
+// Ordens de serviço — quadro Kanban com as etapas do processo (ver etapas.ts e Operacional ›
+// Configurações). Para trás, o cartão muda de etapa direto; para a frente, cada etapa tem a
+// própria ação na ficha da ordem — avançar pelo quadro só abre a ficha.
+export function OrdensServicoClient({ orders, contacts, etapas, funcionarios, produtos, companyId }: Props) {
   const router = useRouter()
   const [modalOpen, setModalOpen] = useState(false)
   const [editingOrder, setEditingOrder] = useState<ServiceOrder | null>(null)
-  const [modalColunasOpen, setModalColunasOpen] = useState(false)
   const [agendando, setAgendando] = useState<ServiceOrder | null>(null)
   const [excluir, setExcluir] = useState<ServiceOrder | null>(null)
   const [excluindo, setExcluindo] = useState(false)
@@ -69,14 +68,12 @@ export function OrdensServicoClient({ orders, contacts, stages, funcionarios, pr
   const [sobre, setSobre] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
 
-  const colunasOrdenadas = [...stages].sort((a, b) => a.ordem - b.ordem)
+  // Colunas: as etapas ativas; uma inativa só aparece enquanto ainda tiver alguma ordem nela
+  const colunas = etapas.filter((x) => x.ativo || orders.some((o) => o.etapa === x.key))
   const naoCanceladas = orders.filter((o) => !o.cancelada)
-  const concluidas = orders.filter((o) => {
-    const etapa = stages.find((s) => s.id === o.stage_id)
-    return !o.cancelada && etapa?.is_conclusao
-  })
+  const concluidas = naoCanceladas.filter((o) => o.etapa === ETAPA_FINAL)
   const canceladas = orders.filter((o) => o.cancelada)
-  const totalAberto = naoCanceladas.filter((o) => !concluidas.includes(o)).reduce((s, o) => s + o.valor_total, 0)
+  const totalAberto = naoCanceladas.filter((o) => o.etapa !== ETAPA_FINAL).reduce((s, o) => s + o.valor_total, 0)
 
   const q = busca.trim().toLowerCase()
   const visiveis = orders.filter((o) => !q || (o.cliente?.nome ?? '').toLowerCase().includes(q) || String(o.numero).includes(q))
@@ -84,10 +81,12 @@ export function OrdensServicoClient({ orders, contacts, stages, funcionarios, pr
   function abrirNovo() { setEditingOrder(null); setModalOpen(true) }
   function abrirEdicao(o: ServiceOrder) { setEditingOrder(o); setModalOpen(true) }
 
-  async function mover(order: ServiceOrder, novaEtapaId: string) {
-    if (order.stage_id === novaEtapaId) return
+  async function mover(order: ServiceOrder, novaEtapa: string) {
+    if (order.etapa === novaEtapa) return
+    // Avançando, cada etapa resolve o que falta e avança sozinha: abre a ficha da ordem
+    if (indiceEtapa(etapas, novaEtapa) > indiceEtapa(etapas, order.etapa)) { router.push(`/operacional/ordens-de-servico/${order.id}`); return }
     setProcessandoId(order.id)
-    const r = await moverEtapaAction(order.id, companyId, novaEtapaId)
+    const r = await moverEtapaAction(order.id, companyId, novaEtapa)
     setProcessandoId(null)
     if ('error' in r) toast.error(r.error ?? 'Não foi possível mover a ordem.')
     else router.refresh()
@@ -137,43 +136,41 @@ export function OrdensServicoClient({ orders, contacts, stages, funcionarios, pr
             <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
               {orders.length} {orders.length === 1 ? 'ordem' : 'ordens'}
             </p>
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="ghost" onClick={() => setModalColunasOpen(true)}>Colunas do quadro</Button>
-              <AddButton onClick={abrirNovo} label="Nova ordem" />
-            </div>
+            <AddButton onClick={abrirNovo} label="Nova ordem" />
           </div>
 
           <SearchField value={busca} onChange={setBusca} placeholder="Pesquisar por cliente ou número..." />
 
           <div className="overflow-x-auto pb-2 -mx-1 px-1 flex-1 flex flex-col">
-            <div className="flex gap-3 flex-1" style={{ minWidth: `${colunasOrdenadas.length * 252}px` }}>
-              {colunasOrdenadas.map((etapa, colIdx) => {
-                const cards = visiveis.filter((o) => o.stage_id === etapa.id)
-                const destacar = sobre === etapa.id
+            <div className="flex gap-3 flex-1" style={{ minWidth: `${colunas.length * 252}px` }}>
+              {colunas.map((etapa) => {
+                const final = etapa.key === ETAPA_FINAL
+                const cards = visiveis.filter((o) => o.etapa === etapa.key)
+                const destacar = sobre === etapa.key
                 return (
                   <section
-                    key={etapa.id}
-                    aria-label={etapa.nome}
+                    key={etapa.key}
+                    aria-label={etapa.label}
                     className="flex flex-col rounded-xl flex-1 min-w-[240px]"
                     style={{
                       backgroundColor: `color-mix(in srgb, var(--color-brand) ${destacar ? 20 : 10}%, transparent)`,
                       border: `2px solid ${destacar ? 'var(--color-brand)' : 'transparent'}`,
                       transition: 'background-color 0.15s, border-color 0.15s',
                     }}
-                    onDragOver={(ev) => { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; setSobre(etapa.id) }}
+                    onDragOver={(ev) => { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; setSobre(etapa.key) }}
                     onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node)) setSobre(null) }}
                     onDrop={(ev) => {
                       ev.preventDefault()
                       setSobre(null)
                       setArrastando(null)
                       const alvo = orders.find((o) => o.id === ev.dataTransfer.getData('ordemId'))
-                      if (alvo) mover(alvo, etapa.id)
+                      if (alvo) mover(alvo, etapa.key)
                     }}
                   >
                     <header className="flex items-center gap-2 px-3 pt-3 pb-2">
                       <h3 className="text-xs font-bold flex-1" style={{ color: 'var(--color-brand)' }}>
-                        {etapa.nome}
-                        {etapa.is_conclusao && <span className="ml-1.5 font-semibold" style={{ color: 'var(--color-text-muted)' }}>· conclusão</span>}
+                        {etapa.label}
+                        {!etapa.ativo && <span className="ml-1.5 font-semibold" style={{ color: 'var(--color-text-muted)' }}>· inativa</span>}
                       </h3>
                       <span className="text-xs rounded-full px-1.5 py-0.5 font-semibold shrink-0" style={{ backgroundColor: 'color-mix(in srgb, var(--color-brand) 15%, transparent)', color: 'var(--color-brand)' }}>
                         {cards.length}
@@ -183,7 +180,7 @@ export function OrdensServicoClient({ orders, contacts, stages, funcionarios, pr
                     <div className="flex flex-col gap-2 px-2 pb-3 flex-1 min-h-[96px]">
                       {cards.length === 0 && (
                         <p className="text-xs text-center px-2 py-6 rounded-lg border-2 border-dashed" style={{ borderColor: destacar ? 'var(--color-brand)' : 'color-mix(in srgb, var(--color-brand) 35%, transparent)', color: 'var(--color-text-muted)' }}>
-                          Arraste uma ordem até aqui.
+                          {final ? 'A ordem termina ao concluir a execução na ficha.' : 'Arraste uma ordem até aqui.'}
                         </p>
                       )}
                       {cards.map((o) => {
@@ -196,7 +193,8 @@ export function OrdensServicoClient({ orders, contacts, stages, funcionarios, pr
                             draggable
                             onDragStart={(ev) => { ev.dataTransfer.setData('ordemId', o.id); ev.dataTransfer.effectAllowed = 'move'; setArrastando(o.id) }}
                             onDragEnd={() => { setArrastando(null); setSobre(null) }}
-                            className="rounded-lg border bg-white select-none min-h-24"
+                            onClick={() => router.push(`/operacional/ordens-de-servico/${o.id}`)}
+                            className="rounded-lg border bg-white cursor-pointer select-none min-h-24"
                             style={{
                               borderColor: 'var(--color-card-border)',
                               opacity: arrastando === o.id ? 0.35 : ocupado ? 0.65 : o.cancelada ? 0.55 : 1,
@@ -214,23 +212,18 @@ export function OrdensServicoClient({ orders, contacts, stages, funcionarios, pr
                                 {o.cancelada && <Selo texto="Cancelada" fundo="#FEE2E2" cor="#B91C1C" />}
                                 <Selo {...prioridade} />
                                 {autorizacao && <Selo {...autorizacao} />}
+                                {!etapa.padrao && <Selo texto="Controle interno" fundo="#F3F4F6" cor="#4B5563" />}
                               </div>
 
                               {o.funcionario?.nome && <p className="text-[11px] truncate" style={{ color: 'var(--color-text-muted)' }}>{o.funcionario.nome}</p>}
                               {o.agendamento_em && <p className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>Agendado {formatDateTime(o.agendamento_em)}</p>}
                               {o.conclusao_real && <p className="text-[11px]" style={{ color: '#15803D' }}>Concluída {formatDate(o.conclusao_real)}</p>}
 
-                              <div className="flex items-center gap-1 pt-1 border-t" style={{ borderColor: 'var(--color-bg-surface)' }}>
+                              <div className="flex items-center gap-1 pt-1 border-t" style={{ borderColor: 'var(--color-bg-surface)' }} onClick={(ev) => ev.stopPropagation()}>
                                 <button type="button" title="Editar" onClick={() => abrirEdicao(o)} className="p-1 rounded hover:bg-gray-100" style={{ color: 'var(--color-text-muted)' }}><Icon name="pencil" size={14} /></button>
                                 <button type="button" title="Agendar" onClick={() => setAgendando(o)} className="p-1 rounded hover:bg-gray-100" style={{ color: 'var(--color-text-muted)' }}><Icon name="calendar" size={14} /></button>
                                 <button type="button" title={o.cancelada ? 'Reativar' : 'Cancelar'} disabled={ocupado} onClick={() => handleCancelarReativar(o)} className="p-1 rounded hover:bg-gray-100" style={{ color: 'var(--color-text-muted)' }}><Icon name={o.cancelada ? 'eye' : 'eye-off'} size={14} /></button>
                                 <button type="button" title="Excluir" onClick={() => setExcluir(o)} className="p-1 rounded hover:bg-gray-100 ml-auto" style={{ color: 'var(--color-text-muted)' }}><Icon name="trash" size={14} /></button>
-                                {colIdx > 0 && (
-                                  <button type="button" title={`Mover para ${colunasOrdenadas[colIdx - 1].nome}`} disabled={ocupado} onClick={() => mover(o, colunasOrdenadas[colIdx - 1].id)} className="p-1 rounded hover:bg-gray-100" style={{ color: 'var(--color-text-muted)' }}><Icon name="chevron-left" size={14} /></button>
-                                )}
-                                {colIdx < colunasOrdenadas.length - 1 && (
-                                  <button type="button" title={`Mover para ${colunasOrdenadas[colIdx + 1].nome}`} disabled={ocupado} onClick={() => mover(o, colunasOrdenadas[colIdx + 1].id)} className="p-1 rounded hover:bg-gray-100" style={{ color: 'var(--color-text-muted)' }}><Icon name="chevron-right" size={14} /></button>
-                                )}
                               </div>
                             </div>
                           </article>
@@ -246,7 +239,6 @@ export function OrdensServicoClient({ orders, contacts, stages, funcionarios, pr
       </div>
 
       <ModalOrdemServico open={modalOpen} onClose={() => setModalOpen(false)} companyId={companyId} order={editingOrder} contacts={contacts} funcionarios={funcionarios} produtos={produtos} />
-      <ModalColunas open={modalColunasOpen} onClose={() => setModalColunasOpen(false)} companyId={companyId} stages={stages} />
       <ModalAgendamento open={!!agendando} onClose={() => setAgendando(null)} companyId={companyId} order={agendando} />
 
       <ConfirmDialog

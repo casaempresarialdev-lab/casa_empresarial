@@ -91,10 +91,43 @@ function parseBaseFields(formData: FormData) {
     categoria_id: (formData.get('categoria_id') as string) || null,
     account_id: (formData.get('account_id') as string) || null,
     card_id: (formData.get('card_id') as string) || null,
-    cost_center_id: (formData.get('cost_center_id') as string) || null,
     contact_id: (formData.get('contact_id') as string) || null,
     detalhes: (formData.get('detalhes') as string) || null,
   }
+}
+
+type RateioInput = { cost_center_id: string; percentual: number }
+
+function parseRateios(formData: FormData): RateioInput[] | { error: string } {
+  const raw = formData.get('rateios') as string
+  if (!raw) return []
+  const lista = JSON.parse(raw) as RateioInput[]
+  if (lista.length === 0) return []
+
+  const soma = lista.reduce((s, r) => s + r.percentual, 0)
+  if (Math.abs(soma - 100) > 0.01) return { error: `O rateio entre frentes precisa somar 100% (está em ${soma.toFixed(2)}%).` }
+  if (lista.some((r) => !r.cost_center_id || r.percentual <= 0)) return { error: 'Rateio inválido: cada frente precisa de um percentual maior que zero.' }
+
+  return lista
+}
+
+async function salvarRateios(admin: ReturnType<typeof createAdminClient>, companyId: string, transactionId: string, rateios: RateioInput[]) {
+  await admin.from('transaction_rateios').delete().eq('transaction_id', transactionId)
+  if (rateios.length === 0) return null
+  const { error } = await admin.from('transaction_rateios').insert(
+    rateios.map((r) => ({ company_id: companyId, transaction_id: transactionId, cost_center_id: r.cost_center_id, percentual: r.percentual }))
+  )
+  return error
+}
+
+// Usado só na criação (série recorrente inclusa) — todas as linhas são novas, sem nada pra apagar antes.
+async function insertRateios(admin: ReturnType<typeof createAdminClient>, companyId: string, transactionIds: string[], rateios: RateioInput[]) {
+  if (rateios.length === 0 || transactionIds.length === 0) return null
+  const rows = transactionIds.flatMap((transactionId) =>
+    rateios.map((r) => ({ company_id: companyId, transaction_id: transactionId, cost_center_id: r.cost_center_id, percentual: r.percentual }))
+  )
+  const { error } = await admin.from('transaction_rateios').insert(rows)
+  return error
 }
 
 export async function createTransactionAction(companyId: string, formData: FormData) {
@@ -109,6 +142,9 @@ export async function createTransactionAction(companyId: string, formData: FormD
   if (!fields.valor || fields.valor <= 0) return { error: 'Valor deve ser maior que zero.' }
   if (!fields.data_competencia) return { error: 'Data de competência é obrigatória.' }
 
+  const rateios = parseRateios(formData)
+  if ('error' in rateios) return rateios
+
   const recorrente = formData.get('recorrente') === 'true'
   const recorrenciaTipo = (formData.get('recorrencia_tipo') as string) || null
   const fimTipo = (formData.get('recorrencia_fim_tipo') as string) || 'infinito'
@@ -119,12 +155,15 @@ export async function createTransactionAction(companyId: string, formData: FormD
 
   if (!recorrente || !recorrenciaTipo) {
     // Lançamento único
-    const { error } = await admin.from('transactions').insert({
+    const { data: tx, error } = await admin.from('transactions').insert({
       company_id: companyId,
       ...fields,
       recorrente: false,
-    })
+    }).select('id').single()
     if (error) return { error: error.message }
+
+    const rateioErr = await insertRateios(admin, companyId, [tx.id], rateios)
+    if (rateioErr) return { error: rateioErr.message }
   } else {
     // Gera série de recorrência
     let options: { count?: number; endDate?: string; infinite?: boolean } = {}
@@ -161,6 +200,8 @@ export async function createTransactionAction(companyId: string, formData: FormD
 
     if (parentErr || !parent) return { error: parentErr?.message ?? 'Erro ao criar série' }
 
+    const idsDaSerie = [parent.id as string]
+
     // Insere os demais em batch
     if (seriesDates.length > 1) {
       const children = seriesDates.slice(1).map((d, i) => ({
@@ -179,9 +220,14 @@ export async function createTransactionAction(companyId: string, formData: FormD
         parent_id: parent.id,
       }))
 
-      const { error: childErr } = await admin.from('transactions').insert(children)
+      const { data: childRows, error: childErr } = await admin.from('transactions').insert(children).select('id')
       if (childErr) return { error: childErr.message }
+      idsDaSerie.push(...(childRows ?? []).map((r) => r.id as string))
     }
+
+    // Mesmo rateio escolhido se repete em todas as parcelas da série
+    const rateioErr = await insertRateios(admin, companyId, idsDaSerie, rateios)
+    if (rateioErr) return { error: rateioErr.message }
   }
 
   revalidatePath('/financeiro/fluxo-de-caixa')
@@ -201,10 +247,17 @@ export async function updateTransactionAction(transactionId: string, formData: F
   if (!fields.descricao) return { error: 'Descrição é obrigatória.' }
   if (!fields.valor || fields.valor <= 0) return { error: 'Valor deve ser maior que zero.' }
 
+  const rateios = parseRateios(formData)
+  if ('error' in rateios) return rateios
+
   const admin = createAdminClient()
-  const { error } = await admin.from('transactions').update(fields).eq('id', transactionId)
+  const { data: tx, error } = await admin.from('transactions').update(fields).eq('id', transactionId).select('company_id').single()
 
   if (error) return { error: error.message }
+
+  const rateioErr = await salvarRateios(admin, tx.company_id, transactionId, rateios)
+  if (rateioErr) return { error: rateioErr.message }
+
   revalidatePath('/financeiro/fluxo-de-caixa')
   revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
   revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')

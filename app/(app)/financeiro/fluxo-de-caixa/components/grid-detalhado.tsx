@@ -86,7 +86,7 @@ export function GridDetalhado({ transactions, onEdit, onDelete, onTogglePaid, ac
                     subtitle={[
                       tx.categoria && `${tx.categoria.icone ?? ''} ${tx.categoria.nome}`,
                       tx.contato?.nome,
-                      tx.centro_custo?.nome,
+                      tx.rateios.length > 0 ? tx.rateios.map((r) => `${r.nome} ${r.percentual}%`).join(', ') : null,
                       conta,
                     ].filter(Boolean).join(' · ') || undefined}
                     aside={

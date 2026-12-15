@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Tabs } from '@/components/ui/form-steps'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import { toast } from '@/lib/toast'
-import { inativarSubscriptionItemAction, pausarSubscriptionAction, reativarSubscriptionAction, reativarSubscriptionItemAction } from '../actions'
+import { cancelarSubscriptionAction, inativarSubscriptionItemAction, pausarSubscriptionAction, reativarSubscriptionAction, reativarSubscriptionItemAction } from '../actions'
 import type { Subscription, SubscriptionItem } from '../queries'
+import { MapaUnidades } from './mapa-unidades'
 import { ModalAssinatura } from './modal-assinatura'
 import { ModalItem } from './modal-item'
 
@@ -25,6 +27,7 @@ const SITUACAO_SELO: Record<Subscription['situacao'], { texto: string; fundo: st
   ativa: { texto: 'Ativa', fundo: '#DCFCE7', cor: '#15803D' },
   pausada: { texto: 'Pausada', fundo: '#F5E6D6', cor: '#B8641F' },
   inadimplente: { texto: 'Inadimplente', fundo: '#FEE2E2', cor: '#B91C1C' },
+  cancelada: { texto: 'Cancelada', fundo: '#F1F1F1', cor: '#6B7280' },
 }
 
 interface Props {
@@ -41,34 +44,55 @@ export function AssinaturasClient({ subscriptions, items, clientes, produtosServ
   const [aba, setAba] = useState(0)
   const [modalAssinaturaOpen, setModalAssinaturaOpen] = useState(false)
   const [editandoAssinatura, setEditandoAssinatura] = useState<Subscription | null>(null)
+  const [itemIdPadrao, setItemIdPadrao] = useState('')
   const [modalItemOpen, setModalItemOpen] = useState(false)
   const [editandoItem, setEditandoItem] = useState<SubscriptionItem | null>(null)
   const [alternandoId, setAlternandoId] = useState<string | null>(null)
+  const [cancelar, setCancelar] = useState<Subscription | null>(null)
+  const [cancelando, setCancelando] = useState(false)
 
   const ativas = subscriptions.filter((s) => s.situacao === 'ativa')
   const inadimplentes = subscriptions.filter((s) => s.situacao === 'inadimplente')
   const receitaMensal = ativas.reduce((soma, s) => soma + s.valor_mensal, 0)
 
-  function ocupacao(itemId: string) {
-    return subscriptions.filter((s) => s.subscription_item_id === itemId && s.situacao !== 'pausada').length
+  function ocupantesDoItem(itemId: string) {
+    return subscriptions.filter((s) => s.subscription_item_id === itemId && s.situacao !== 'pausada' && s.situacao !== 'cancelada')
   }
 
-  function abrirNovaAssinatura() { setEditandoAssinatura(null); setModalAssinaturaOpen(true) }
+  function abrirNovaAssinatura(itemId?: string) {
+    setEditandoAssinatura(null)
+    setItemIdPadrao(itemId ?? '')
+    setModalAssinaturaOpen(true)
+  }
   function abrirEdicaoAssinatura(s: Subscription) { setEditandoAssinatura(s); setModalAssinaturaOpen(true) }
   function abrirNovoItem() { setEditandoItem(null); setModalItemOpen(true) }
   function abrirEdicaoItem(i: SubscriptionItem) { setEditandoItem(i); setModalItemOpen(true) }
 
   async function handlePausarReativar(s: Subscription) {
+    const parada = s.situacao === 'pausada' || s.situacao === 'cancelada'
     setAlternandoId(s.id)
     const r = await toast.promise(
-      s.situacao === 'pausada' ? reativarSubscriptionAction(companyId, s.id) : pausarSubscriptionAction(companyId, s.id),
+      parada ? reativarSubscriptionAction(companyId, s.id) : pausarSubscriptionAction(companyId, s.id),
       {
-        loading: s.situacao === 'pausada' ? 'Reativando...' : 'Pausando...',
-        success: s.situacao === 'pausada' ? 'Assinatura reativada.' : 'Assinatura pausada.',
+        loading: parada ? 'Reativando...' : 'Pausando...',
+        success: parada ? 'Assinatura reativada.' : 'Assinatura pausada.',
         error: 'Não foi possível atualizar a assinatura.',
       }
     )
     setAlternandoId(null)
+    if (!('error' in r)) router.refresh()
+  }
+
+  async function confirmarCancelamento() {
+    if (!cancelar) return
+    setCancelando(true)
+    const r = await toast.promise(cancelarSubscriptionAction(companyId, cancelar.id), {
+      loading: 'Cancelando...',
+      success: 'Assinatura cancelada.',
+      error: 'Não foi possível cancelar a assinatura.',
+    })
+    setCancelando(false)
+    setCancelar(null)
     if (!('error' in r)) router.refresh()
   }
 
@@ -108,7 +132,7 @@ export function AssinaturasClient({ subscriptions, items, clientes, produtosServ
             <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
               {subscriptions.length} {subscriptions.length === 1 ? 'assinatura cadastrada' : 'assinaturas cadastradas'}
             </p>
-            <AddButton onClick={abrirNovaAssinatura} label="Nova assinatura" />
+            <AddButton onClick={() => abrirNovaAssinatura()} label="Nova assinatura" />
           </div>
 
           <ul className="flex flex-col gap-3">
@@ -123,10 +147,18 @@ export function AssinaturasClient({ subscriptions, items, clientes, produtosServ
                   subtitle={[s.item?.nome, s.identificador, `${formatBRL(s.valor_mensal)}/mês`, `vence dia ${s.dia_vencimento}`].filter(Boolean).join(' · ')}
                   onClick={() => abrirEdicaoAssinatura(s)}
                   actionsLabel={s.contato?.nome ?? 'assinatura'}
-                  actions={[
-                    { icon: 'pencil', label: 'Editar', onClick: () => abrirEdicaoAssinatura(s) },
-                    { icon: s.situacao === 'pausada' ? 'eye' : 'eye-off', label: s.situacao === 'pausada' ? 'Reativar' : 'Pausar', disabled: alternandoId === s.id, onClick: () => handlePausarReativar(s) },
-                  ]}
+                  actions={
+                    s.situacao === 'pausada' || s.situacao === 'cancelada'
+                      ? [
+                          { icon: 'pencil', label: 'Editar', onClick: () => abrirEdicaoAssinatura(s) },
+                          { icon: 'eye', label: 'Reativar', disabled: alternandoId === s.id, onClick: () => handlePausarReativar(s) },
+                        ]
+                      : [
+                          { icon: 'pencil', label: 'Editar', onClick: () => abrirEdicaoAssinatura(s) },
+                          { icon: 'eye-off', label: 'Pausar', disabled: alternandoId === s.id, onClick: () => handlePausarReativar(s) },
+                          { icon: 'trash', label: 'Cancelar', tone: 'danger', disabled: alternandoId === s.id, onClick: () => setCancelar(s) },
+                        ]
+                  }
                   aside={<Selo texto={selo.texto} fundo={selo.fundo} cor={selo.cor} />}
                 />
               )
@@ -144,33 +176,52 @@ export function AssinaturasClient({ subscriptions, items, clientes, produtosServ
             <AddButton onClick={abrirNovoItem} label="Novo item" />
           </div>
 
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-4">
             {items.length === 0 && <ListEmpty>Nenhum item de assinatura cadastrado ainda.</ListEmpty>}
             {items.map((i) => {
-              const ocupadas = ocupacao(i.id)
-              const limite = i.quantidade_unidades != null ? `${ocupadas}/${i.quantidade_unidades} ${i.unidade_label}` : `${ocupadas} ${i.unidade_label}`
+              const ocupantes = ocupantesDoItem(i.id)
+              const limite = i.quantidade_unidades != null ? `${ocupantes.length}/${i.quantidade_unidades} ${i.unidade_label}` : `${ocupantes.length} ${i.unidade_label}`
               return (
-                <ListItem
-                  key={i.id}
-                  icon="briefcase"
-                  title={i.nome}
-                  subtitle={[`${formatBRL(i.valor_mensal)}/mês`, `vence dia ${i.dia_vencimento}`, `ocupação: ${limite}`].join(' · ')}
-                  onClick={() => abrirEdicaoItem(i)}
-                  actionsLabel={i.nome}
-                  actions={[
-                    { icon: 'pencil', label: 'Editar', onClick: () => abrirEdicaoItem(i) },
-                    { icon: i.ativo ? 'eye-off' : 'eye', label: i.ativo ? 'Inativar' : 'Reativar', disabled: alternandoId === i.id, onClick: () => handleInativarReativarItem(i) },
-                  ]}
-                  aside={!i.ativo ? <Selo texto="Inativo" fundo="#F1F1F1" cor="#6B7280" /> : undefined}
-                />
+                <li key={i.id} className="flex flex-col gap-2">
+                  <ListItem
+                    icon="briefcase"
+                    title={i.nome}
+                    subtitle={[`${formatBRL(i.valor_mensal)}/mês`, `vence dia ${i.dia_vencimento}`, `ocupação: ${limite}`].join(' · ')}
+                    onClick={() => abrirEdicaoItem(i)}
+                    actionsLabel={i.nome}
+                    actions={[
+                      { icon: 'pencil', label: 'Editar', onClick: () => abrirEdicaoItem(i) },
+                      { icon: i.ativo ? 'eye-off' : 'eye', label: i.ativo ? 'Inativar' : 'Reativar', disabled: alternandoId === i.id, onClick: () => handleInativarReativarItem(i) },
+                    ]}
+                    aside={!i.ativo ? <Selo texto="Inativo" fundo="#F1F1F1" cor="#6B7280" /> : undefined}
+                  />
+                  {i.quantidade_unidades != null && (
+                    <MapaUnidades
+                      item={i}
+                      ocupantes={ocupantes}
+                      onClickOcupada={(s) => abrirEdicaoAssinatura(s)}
+                      onClickLivre={() => abrirNovaAssinatura(i.id)}
+                    />
+                  )}
+                </li>
               )
             })}
           </ul>
         </div>
       )}
 
-      <ModalAssinatura open={modalAssinaturaOpen} onClose={() => setModalAssinaturaOpen(false)} companyId={companyId} assinatura={editandoAssinatura} clientes={clientes} items={items} />
+      <ModalAssinatura open={modalAssinaturaOpen} onClose={() => setModalAssinaturaOpen(false)} companyId={companyId} assinatura={editandoAssinatura} itemIdPadrao={itemIdPadrao} clientes={clientes} items={items} />
       <ModalItem open={modalItemOpen} onClose={() => setModalItemOpen(false)} companyId={companyId} item={editandoItem} produtosServicos={produtosServicos} />
+
+      <ConfirmDialog
+        open={!!cancelar}
+        onClose={() => { if (!cancelando) setCancelar(null) }}
+        onConfirm={confirmarCancelamento}
+        loading={cancelando}
+        title="Cancelar assinatura"
+        confirmLabel="Cancelar assinatura"
+        message={<p>Cancelar a assinatura de <strong>{cancelar?.contato?.nome ?? 'cliente'}</strong>? A vaga/unidade fica livre para outra assinatura.</p>}
+      />
     </>
   )
 }

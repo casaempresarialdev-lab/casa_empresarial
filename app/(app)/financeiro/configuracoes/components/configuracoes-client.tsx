@@ -18,7 +18,7 @@ interface Props {
   creditCards: CreditCard[]
 }
 
-const ABAS = ['Centro de Custo', 'Categorias', 'Contas e Cartões']
+const ABAS = ['Frentes de Trabalho', 'Categorias', 'Contas e Cartões']
 
 // Cadastros de apoio do Financeiro, reunidos numa tela só (cada aba reaproveita a tela que já existia)
 export function ConfiguracoesClient({ companyId, costCenters, categories, bankAccounts, creditCards }: Props) {

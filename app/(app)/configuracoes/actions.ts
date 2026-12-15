@@ -63,12 +63,12 @@ const etapasSchema = z.array(z.object({
  * entram em qualquer posição. Uma personalizada com alguém nela não pode ser excluída; etapa inativa com alguém
  * nela segue aparecendo no kanban até esvaziar.
  */
-async function salvarEtapas(companyId: string, data: unknown, p: {
+export async function salvarEtapas(companyId: string, data: unknown, p: {
   def: DefProcesso
   anteriores: (companyId: string) => Promise<Etapa[]>
   /** Etapas personalizadas (entre as informadas) que ainda têm alguém */
   ocupadas: (admin: Admin, companyId: string, keys: string[]) => Promise<string[]>
-  tabela: 'admission_settings' | 'termination_settings'
+  tabela: 'admission_settings' | 'termination_settings' | 'service_order_settings'
   rota: string
 }) {
   const auth = await requireGestor(companyId)

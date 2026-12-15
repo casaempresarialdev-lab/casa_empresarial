@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getServiceOrders, getContacts, getServiceOrderStages, getFuncionarios, getProdutosServicos } from './queries'
+import { getServiceOrders, getContacts, getEtapasOrdensServico, getFuncionarios, getProdutosServicos } from './queries'
 import { OrdensServicoClient } from './components/ordens-servico-client'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
@@ -18,10 +18,10 @@ export default async function OrdensDeServicoPage() {
   const companyId = cookieStore.get('active_company_id')?.value
   if (!companyId) redirect('/empresa')
 
-  const [orders, contacts, stages, funcionarios, produtos] = await Promise.all([
+  const [orders, contacts, etapas, funcionarios, produtos] = await Promise.all([
     getServiceOrders(companyId),
     getContacts(companyId),
-    getServiceOrderStages(companyId),
+    getEtapasOrdensServico(companyId),
     getFuncionarios(companyId),
     getProdutosServicos(companyId),
   ])
@@ -31,7 +31,7 @@ export default async function OrdensDeServicoPage() {
       <OrdensServicoClient
         orders={orders}
         contacts={contacts}
-        stages={stages}
+        etapas={etapas}
         funcionarios={funcionarios}
         produtos={produtos}
         companyId={companyId}

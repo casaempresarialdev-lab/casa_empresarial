@@ -36,7 +36,7 @@ export type Subscription = {
   identificador: string | null
   valor_mensal: number
   dia_vencimento: number
-  situacao: 'ativa' | 'pausada' | 'inadimplente'
+  situacao: 'ativa' | 'pausada' | 'inadimplente' | 'cancelada'
   created_at: string
   contato?: { nome: string } | null
   item?: { nome: string; unidade_label: string } | null

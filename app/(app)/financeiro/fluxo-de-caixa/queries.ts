@@ -1,5 +1,11 @@
 import { createAdminClient } from '@/lib/supabase/server'
 
+export type RateioFrente = {
+  cost_center_id: string
+  percentual: number
+  nome: string
+}
+
 export type TransactionRow = {
   id: string
   company_id: string
@@ -14,7 +20,6 @@ export type TransactionRow = {
   categoria_id: string | null
   account_id: string | null
   card_id: string | null
-  cost_center_id: string | null
   contact_id: string | null
   recorrente: boolean
   recorrencia_tipo: string | null
@@ -29,7 +34,7 @@ export type TransactionRow = {
   contato: { nome: string } | null
   conta: { banco: string } | null
   cartao: { nome: string } | null
-  centro_custo: { nome: string } | null
+  rateios: RateioFrente[]
 }
 
 const SELECT = `
@@ -38,8 +43,13 @@ const SELECT = `
   contato:contact_id (nome),
   conta:account_id (banco),
   cartao:card_id (nome),
-  centro_custo:cost_center_id (nome)
+  rateios:transaction_rateios (cost_center_id, percentual, cost_center:cost_centers(nome))
 `
+
+function normalizarRateios(row: { rateios?: unknown }): RateioFrente[] {
+  const lista = (row.rateios ?? []) as Array<{ cost_center_id: string; percentual: number; cost_center: { nome: string } | null }>
+  return lista.map((r) => ({ cost_center_id: r.cost_center_id, percentual: r.percentual, nome: r.cost_center?.nome ?? '—' }))
+}
 
 export async function getTransactionsByPeriod(
   companyId: string,
@@ -57,7 +67,7 @@ export async function getTransactionsByPeriod(
     .order('created_at', { ascending: true })
 
   if (error) throw error
-  return (data ?? []) as unknown as TransactionRow[]
+  return (data ?? []).map((row) => ({ ...row, rateios: normalizarRateios(row) })) as unknown as TransactionRow[]
 }
 
 export async function getAllTransactions(
@@ -76,5 +86,5 @@ export async function getAllTransactions(
 
   const { data, error } = await query
   if (error) throw error
-  return (data ?? []) as unknown as TransactionRow[]
+  return (data ?? []).map((row) => ({ ...row, rateios: normalizarRateios(row) })) as unknown as TransactionRow[]
 }

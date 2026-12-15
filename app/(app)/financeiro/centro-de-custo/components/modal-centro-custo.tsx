@@ -58,7 +58,7 @@ export function ModalCentroCusto({ open, onClose, companyId, costCenter }: Props
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? 'Editar centro de custo' : 'Novo centro de custo'}
+      title={isEdit ? 'Editar frente de trabalho' : 'Nova frente de trabalho'}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Input

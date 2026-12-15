@@ -145,7 +145,6 @@ export async function updateSubscriptionAction(companyId: string, id: string, fo
   return { success: true }
 }
 
-// Situação só pausa/reativa, conforme a Carol — sem "cancelar" formal da assinatura.
 export async function pausarSubscriptionAction(companyId: string, id: string) {
   const negado = await semAcesso('operacional.assinaturas', companyId)
   if (negado) return negado
@@ -158,11 +157,51 @@ export async function pausarSubscriptionAction(companyId: string, id: string) {
   return { success: true }
 }
 
+// Cancelar libera a vaga/unidade de forma permanente (diferente de pausar) — reativação
+// posterior só é permitida se o item ainda tiver vaga livre.
+export async function cancelarSubscriptionAction(companyId: string, id: string) {
+  const negado = await semAcesso('operacional.assinaturas', companyId)
+  if (negado) return negado
+
+  const admin = createAdminClient()
+  const { error } = await admin.from('subscriptions').update({ situacao: 'cancelada' }).eq('id', id).eq('company_id', companyId)
+  if (error) return { error: error.message }
+
+  revalidatePath('/operacional/assinaturas')
+  return { success: true }
+}
+
 export async function reativarSubscriptionAction(companyId: string, id: string) {
   const negado = await semAcesso('operacional.assinaturas', companyId)
   if (negado) return negado
 
   const admin = createAdminClient()
+
+  const { data: assinatura } = await admin
+    .from('subscriptions')
+    .select('subscription_item_id')
+    .eq('id', id).eq('company_id', companyId)
+    .single()
+  if (!assinatura) return { error: 'Assinatura não encontrada.' }
+
+  const { data: item } = await admin
+    .from('subscription_items')
+    .select('quantidade_unidades')
+    .eq('id', assinatura.subscription_item_id)
+    .single()
+
+  if (item?.quantidade_unidades != null) {
+    const { count } = await admin
+      .from('subscriptions')
+      .select('id', { count: 'exact', head: true })
+      .eq('subscription_item_id', assinatura.subscription_item_id)
+      .in('situacao', ['ativa', 'inadimplente'])
+      .neq('id', id)
+    if ((count ?? 0) >= item.quantidade_unidades) {
+      return { error: 'Não há vagas disponíveis para reativar esta assinatura.' }
+    }
+  }
+
   const { error } = await admin.from('subscriptions').update({ situacao: 'ativa' }).eq('id', id).eq('company_id', companyId)
   if (error) return { error: error.message }
 

@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import type { DREData, DRELinha } from '../queries'
 import type { DreGrupo } from '../../categorias/queries'
+import type { CostCenter } from '../../centro-de-custo/queries'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { Icon } from '@/components/ui/icon'
@@ -115,9 +116,11 @@ interface Props {
   dreData: DREData
   mes: number
   ano: number
+  frenteId: string
+  costCenters: CostCenter[]
 }
 
-export function DREClient({ dreData, mes, ano }: Props) {
+export function DREClient({ dreData, mes, ano, frenteId, costCenters }: Props) {
   const router = useRouter()
 
   function navigate(delta: number) {
@@ -125,7 +128,11 @@ export function DREClient({ dreData, mes, ano }: Props) {
     let a = ano
     if (m > 12) { m = 1; a++ }
     if (m < 1)  { m = 12; a-- }
-    router.push(`/financeiro/dre?mes=${m}&ano=${a}`)
+    router.push(`/financeiro/dre?mes=${m}&ano=${a}${frenteId ? `&frente=${frenteId}` : ''}`)
+  }
+
+  function mudarFrente(novaFrente: string) {
+    router.push(`/financeiro/dre?mes=${mes}&ano=${ano}${novaFrente ? `&frente=${novaFrente}` : ''}`)
   }
 
   const { linhas, sem_categoria, nao_classificado } = dreData
@@ -201,6 +208,16 @@ export function DREClient({ dreData, mes, ano }: Props) {
               <Icon name="chevron-right" size={16} />
             </button>
           </div>
+          {costCenters.length > 0 && (
+            <select
+              value={frenteId} onChange={(e) => mudarFrente(e.target.value)}
+              className="h-9 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]"
+              style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)', backgroundColor: 'white' }}
+            >
+              <option value="">Todas as frentes</option>
+              {costCenters.filter((c) => c.ativo).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          )}
         </div>
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
           Regime de competência · Apenas realizadas (pago / conciliado)

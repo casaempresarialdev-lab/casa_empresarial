@@ -11,6 +11,7 @@ import type { Category } from '../../categorias/queries'
 import type { Contact } from '../../../operacional/contatos/queries'
 import type { BankAccount, CreditCard } from '../../contas-cartoes/queries'
 import type { CostCenter } from '../../centro-de-custo/queries'
+import { Icon } from '@/components/ui/icon'
 
 const RECORRENCIA_OPTIONS = [
   { value: 'semanal', label: 'Semanal' },
@@ -52,7 +53,7 @@ export function ModalLancamento({
   const [categoriaId, setCategoriaId] = useState('')
   const [accountId, setAccountId] = useState('')
   const [cardId, setCardId] = useState('')
-  const [costCenterId, setCostCenterId] = useState('')
+  const [rateios, setRateios] = useState<{ cost_center_id: string; percentual: string }[]>([])
   const [contactId, setContactId] = useState('')
   const [detalhes, setDetalhes] = useState('')
 
@@ -77,7 +78,7 @@ export function ModalLancamento({
       setCategoriaId(transaction?.categoria_id ?? '')
       setAccountId(transaction?.account_id ?? '')
       setCardId(transaction?.card_id ?? '')
-      setCostCenterId(transaction?.cost_center_id ?? '')
+      setRateios((transaction?.rateios ?? []).map((r) => ({ cost_center_id: r.cost_center_id, percentual: String(r.percentual) })))
       setContactId(transaction?.contact_id ?? '')
       setDetalhes(transaction?.detalhes ?? '')
       setRecorrente(transaction?.recorrente ?? false)
@@ -106,8 +107,24 @@ export function ModalLancamento({
     c => c.tipo === (tipo === 'recebimento' ? 'receita' : 'despesa') && c.ativo
   )
 
+  const somaRateio = rateios.reduce((s, r) => s + (parseFloat(r.percentual.replace(',', '.')) || 0), 0)
+  const rateioInvalido = rateios.length > 0 && Math.abs(somaRateio - 100) > 0.01
+
+  function adicionarFrente() {
+    const livre = costCenters.find(c => c.ativo && !rateios.some(r => r.cost_center_id === c.id))
+    if (!livre) return
+    setRateios([...rateios, { cost_center_id: livre.id, percentual: '' }])
+  }
+  function removerFrente(idx: number) {
+    setRateios(rateios.filter((_, i) => i !== idx))
+  }
+  function atualizarFrente(idx: number, campo: 'cost_center_id' | 'percentual', valor: string) {
+    setRateios(rateios.map((r, i) => (i === idx ? { ...r, [campo]: valor } : r)))
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (rateioInvalido) { setError(`O rateio entre frentes precisa somar 100% (está em ${somaRateio.toFixed(2)}%).`); return }
     setLoading(true)
     setError('')
 
@@ -122,7 +139,7 @@ export function ModalLancamento({
     fd.set('categoria_id', categoriaId)
     fd.set('account_id', accountId)
     fd.set('card_id', cardId)
-    fd.set('cost_center_id', costCenterId)
+    fd.set('rateios', JSON.stringify(rateios.map((r) => ({ cost_center_id: r.cost_center_id, percentual: parseFloat(r.percentual.replace(',', '.')) || 0 }))))
     fd.set('contact_id', contactId)
     fd.set('detalhes', detalhes)
     fd.set('recorrente', String(!isEdit && recorrente))
@@ -251,16 +268,50 @@ export function ModalLancamento({
           </div>
         </div>
 
-        {/* Centro de custo */}
+        {/* Rateio entre frentes de trabalho */}
         {costCenters.length > 0 && (
-          <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>Centro de custo</label>
-            <select value={costCenterId} onChange={e => setCostCenterId(e.target.value)}
-              className="h-10 w-full rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]"
-              style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)', backgroundColor: 'white' }}>
-              <option value="">Selecione...</option>
-              {costCenters.filter(c => c.ativo).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select>
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>Rateio entre frentes de trabalho</label>
+              {rateios.length < costCenters.filter(c => c.ativo).length && (
+                <button type="button" onClick={adicionarFrente} className="text-xs font-medium hover:underline" style={{ color: 'var(--color-brand)' }}>
+                  + Adicionar frente
+                </button>
+              )}
+            </div>
+
+            {rateios.length === 0 && (
+              <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Sem rateio — o lançamento fica sem frente no DRE/Fluxo de Caixa por frente.</p>
+            )}
+
+            {rateios.map((r, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <select value={r.cost_center_id} onChange={e => atualizarFrente(idx, 'cost_center_id', e.target.value)}
+                  className="h-10 flex-1 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]"
+                  style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)', backgroundColor: 'white' }}>
+                  <option value="">Selecione...</option>
+                  {costCenters.filter(c => c.ativo && (c.id === r.cost_center_id || !rateios.some((o, j) => j !== idx && o.cost_center_id === c.id))).map(c => (
+                    <option key={c.id} value={c.id}>{c.nome}</option>
+                  ))}
+                </select>
+                <input
+                  value={r.percentual} onChange={e => atualizarFrente(idx, 'percentual', e.target.value)}
+                  placeholder="0" inputMode="decimal"
+                  className="h-10 w-20 rounded-lg border px-3 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]"
+                  style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)' }}
+                />
+                <span className="text-sm" style={{ color: 'var(--color-text-muted)' }}>%</span>
+                <button type="button" onClick={() => removerFrente(idx)} className="p-1.5 rounded hover:bg-gray-100" style={{ color: 'var(--color-text-muted)' }}>
+                  <Icon name="trash" size={14} />
+                </button>
+              </div>
+            ))}
+
+            {rateios.length > 0 && (
+              <p className="text-xs text-right" style={{ color: rateioInvalido ? 'var(--color-error)' : 'var(--color-text-muted)' }}>
+                Total: {somaRateio.toFixed(2)}% {rateioInvalido ? '(precisa somar 100%)' : ''}
+              </p>
+            )}
           </div>
         )}
 
@@ -341,7 +392,7 @@ export function ModalLancamento({
 
         <div className="flex gap-3 pt-1">
           <Button type="button" variant="ghost" className="flex-1" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" loading={loading} className="flex-1">
+          <Button type="submit" loading={loading} disabled={rateioInvalido} className="flex-1">
             {isEdit ? 'Salvar' : recorrente ? `Criar série` : 'Criar lançamento'}
           </Button>
         </div>

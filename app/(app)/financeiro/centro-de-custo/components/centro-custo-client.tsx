@@ -53,8 +53,8 @@ export function CentroCustoClient({ costCenters, companyId, embedded }: Props) {
     setExcluindo(true)
     const r = await toast.promise(deleteCostCenterAction(excluir.id), {
       loading: `Excluindo ${excluir.nome}…`,
-      success: `Centro de custo ${excluir.nome} excluído.`,
-      error: 'Não foi possível excluir o centro de custo.',
+      success: `Frente de trabalho ${excluir.nome} excluída.`,
+      error: 'Não foi possível excluir a frente de trabalho.',
     })
     setExcluindo(false)
     setExcluir(null)
@@ -65,23 +65,23 @@ export function CentroCustoClient({ costCenters, companyId, embedded }: Props) {
     <>
       {!embedded && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Centro de Custo</h1>
+          <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Frentes de Trabalho</h1>
           <Breadcrumb />
         </div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="briefcase" title="Centros de custo" value={costCenters.length} caption={costCenters.length === 1 ? 'cadastrado' : 'cadastrados'} />
-        <SummaryCard icon="check" title="Ativos" value={ativos.length} caption="disponíveis nos lançamentos" delay={60} />
-        <SummaryCard icon="info" title="Inativos" value={inativos.length} caption="fora dos lançamentos novos" delay={120} />
+        <SummaryCard icon="briefcase" title="Frentes de trabalho" value={costCenters.length} caption={costCenters.length === 1 ? 'cadastrada' : 'cadastradas'} />
+        <SummaryCard icon="check" title="Ativas" value={ativos.length} caption="disponíveis nos lançamentos" delay={60} />
+        <SummaryCard icon="info" title="Inativas" value={inativos.length} caption="fora dos lançamentos novos" delay={120} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-            {costCenters.length} {costCenters.length === 1 ? 'centro de custo' : 'centros de custo'}
+            {costCenters.length} {costCenters.length === 1 ? 'frente de trabalho' : 'frentes de trabalho'}
           </p>
-          <AddButton onClick={abrirNovo} label="Novo centro de custo" />
+          <AddButton onClick={abrirNovo} label="Nova frente de trabalho" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -96,8 +96,8 @@ export function CentroCustoClient({ costCenters, companyId, embedded }: Props) {
           {visiveis.length === 0 && (
             <ListEmpty>
               {costCenters.length === 0
-                ? 'Crie o primeiro centro de custo para classificar os lançamentos do Fluxo de Caixa.'
-                : 'Nenhum centro de custo encontrado.'}
+                ? 'Crie a primeira frente de trabalho para ratear os lançamentos do Fluxo de Caixa.'
+                : 'Nenhuma frente de trabalho encontrada.'}
             </ListEmpty>
           )}
           {visiveis.map((c) => (
@@ -125,9 +125,9 @@ export function CentroCustoClient({ costCenters, companyId, embedded }: Props) {
         onClose={() => { if (!excluindo) setExcluir(null) }}
         onConfirm={confirmarExclusao}
         loading={excluindo}
-        title="Excluir centro de custo"
+        title="Excluir frente de trabalho"
         confirmLabel="Excluir"
-        message={<p>Excluir <strong>{excluir?.nome}</strong>? Lançamentos que já usam este centro de custo não são apagados, mas ele deixa de aparecer para novos lançamentos.</p>}
+        message={<p>Excluir <strong>{excluir?.nome}</strong>? Rateios que já usam esta frente não são apagados, mas ela deixa de aparecer para novos lançamentos.</p>}
       />
     </>
   )

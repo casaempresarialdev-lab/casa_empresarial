@@ -100,8 +100,9 @@ export const MODULOS: ModuloAcesso[] = [
       { key: 'operacional.pedidos-venda', label: 'Pedidos de Venda', href: '/operacional/pedidos-venda' },
       { key: 'operacional.precificacao', label: 'Precificação', href: '/operacional/precificacao' },
       { key: 'operacional.assinaturas', label: 'Assinaturas', href: '/operacional/assinaturas' },
-      { key: 'operacional.ordens-de-servico', label: 'Ordens de Serviço', href: '/operacional/ordens-de-servico' },
+      { key: 'operacional.ordens-de-servico', label: 'Ordens de Serviço', href: '/operacional/ordens-de-servico', rotas: ['/operacional/ordens-de-servico/[id]'] },
       { key: 'operacional.frente-de-caixa', label: 'Frente de Caixa', href: '/operacional/frente-de-caixa' },
+      { key: 'operacional.configuracoes', label: 'Configurações', href: '/operacional/configuracoes' },
     ],
   },
   {

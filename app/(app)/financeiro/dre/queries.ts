@@ -19,6 +19,7 @@ export async function getDREData(
   companyId: string,
   startDate: string,
   endDate: string,
+  frenteId?: string,
 ): Promise<DREData> {
   const admin = createAdminClient()
 
@@ -27,7 +28,8 @@ export async function getDREData(
     .select(`
       tipo,
       valor,
-      categoria:categoria_id (id, nome, icone, dre_grupo)
+      categoria:categoria_id (id, nome, icone, dre_grupo),
+      rateios:transaction_rateios (cost_center_id, percentual)
     `)
     .eq('company_id', companyId)
     .in('status', ['pago', 'conciliado'])
@@ -42,27 +44,35 @@ export async function getDREData(
 
   for (const tx of data ?? []) {
     const cat = tx.categoria as unknown as { id: string; nome: string; icone: string | null; dre_grupo: DreGrupo } | null
+    const rateios = tx.rateios as unknown as { cost_center_id: string; percentual: number }[]
+
+    let valor = tx.valor
+    if (frenteId) {
+      const r = rateios.find((r) => r.cost_center_id === frenteId)
+      if (!r) continue // transação não rateada pra essa frente — fora da visão por frente
+      valor = tx.valor * (r.percentual / 100)
+    }
 
     if (!cat) {
-      semCategoria += tx.valor
+      semCategoria += valor
       continue
     }
 
     if (cat.dre_grupo === 'nao_classificado') {
-      naoClassificado += tx.valor
+      naoClassificado += valor
       continue
     }
 
     const existing = map.get(cat.id)
     if (existing) {
-      existing.total += tx.valor
+      existing.total += valor
     } else {
       map.set(cat.id, {
         categoria_id:    cat.id,
         categoria_nome:  cat.nome,
         categoria_icone: cat.icone,
         dre_grupo:       cat.dre_grupo,
-        total:           tx.valor,
+        total:           valor,
       })
     }
   }

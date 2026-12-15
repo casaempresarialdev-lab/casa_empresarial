@@ -82,15 +82,25 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
   const [excluirUnico, setExcluirUnico] = useState<TransactionRow | null>(null)
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
+  const [frenteFiltro, setFrenteFiltro] = useState('todas')
+
+  const FILTRO_FRENTE = [{ value: 'todas', label: 'Todas as frentes' }, ...costCenters.filter((c) => c.ativo).map((c) => ({ value: c.id, label: c.nome }))]
+
+  function valorNaFrente(t: TransactionRow): number {
+    if (frenteFiltro === 'todas') return t.valor
+    const r = t.rateios.find((r) => r.cost_center_id === frenteFiltro)
+    return r ? t.valor * (r.percentual / 100) : 0
+  }
 
   const q = busca.trim().toLowerCase()
-  const visiveis = transactions
+  const naFrente = transactions.filter((t) => frenteFiltro === 'todas' || t.rateios.some((r) => r.cost_center_id === frenteFiltro))
+  const visiveis = naFrente
     .filter((t) => filtro === 'todos' || t.status === filtro)
     .filter((t) => !q || t.descricao.toLowerCase().includes(q) || (t.contato?.nome ?? '').toLowerCase().includes(q) || (t.categoria?.nome ?? '').toLowerCase().includes(q))
 
-  const total = transactions.reduce((s, t) => s + t.valor, 0)
-  const feito = transactions.filter((t) => t.status === 'pago').reduce((s, t) => s + t.valor, 0)
-  const pendente = transactions.filter((t) => t.status === 'pendente').reduce((s, t) => s + t.valor, 0)
+  const total = naFrente.reduce((s, t) => s + valorNaFrente(t), 0)
+  const feito = naFrente.filter((t) => t.status === 'pago').reduce((s, t) => s + valorNaFrente(t), 0)
+  const pendente = naFrente.filter((t) => t.status === 'pendente').reduce((s, t) => s + valorNaFrente(t), 0)
 
   function handleDelete(tx: TransactionRow) {
     if (tx.recorrente) setExcluirSerie(tx)
@@ -158,8 +168,11 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={busca} onChange={setBusca} placeholder="Pesquisar por descrição, contato ou categoria..." />
           <FilterSelect value={filtro} onChange={setFiltro} label="Filtrar por status" options={FILTRO_STATUS} />
-          {(busca || filtro !== 'todos') && (
-            <FilterResult total={visiveis.length} onClear={() => { setBusca(''); setFiltro('todos') }} />
+          {costCenters.length > 0 && (
+            <FilterSelect value={frenteFiltro} onChange={setFrenteFiltro} label="Filtrar por frente" options={FILTRO_FRENTE} />
+          )}
+          {(busca || filtro !== 'todos' || frenteFiltro !== 'todas') && (
+            <FilterResult total={visiveis.length} onClear={() => { setBusca(''); setFiltro('todos'); setFrenteFiltro('todas') }} />
           )}
         </div>
 
@@ -179,7 +192,7 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
                     {tx.recorrente && <span className="text-xs font-normal" style={{ color: 'var(--color-text-muted)' }}>🔄</span>}
                   </span>
                 }
-                subtitle={`Competência ${formatDate(tx.data_competencia)}${tx.data_vencimento ? ` · Vencimento ${formatDate(tx.data_vencimento)}` : ''}${tx.categoria ? ` · ${tx.categoria.icone ?? ''} ${tx.categoria.nome}` : ''}${tx.contato ? ` · ${tx.contato.nome}` : ''}`}
+                subtitle={`Competência ${formatDate(tx.data_competencia)}${tx.data_vencimento ? ` · Vencimento ${formatDate(tx.data_vencimento)}` : ''}${tx.categoria ? ` · ${tx.categoria.icone ?? ''} ${tx.categoria.nome}` : ''}${tx.contato ? ` · ${tx.contato.nome}` : ''}${tx.rateios.length > 0 ? ` · ${tx.rateios.map((r) => `${r.nome} ${r.percentual}%`).join(', ')}` : ''}`}
                 aside={
                   <>
                     <span className="text-sm font-semibold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-text-primary)' }}>{formatCurrency(tx.valor)}</span>

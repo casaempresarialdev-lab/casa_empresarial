@@ -143,6 +143,8 @@ export function PedidosVendaClient({ orders, contacts, products, vendedores, com
           {visiveis.map((o) => {
             const next = STATUS_FLOW[o.status]
             const isBusy = avancandoId === o.id
+            const daOS = !!o.service_order_id
+            const incompleto = (!o.vendedor_id || !o.forma_pagamento) && o.status !== 'cancelado' && o.status !== 'recusado'
             return (
               <ListItem
                 key={o.id}
@@ -157,12 +159,16 @@ export function PedidosVendaClient({ orders, contacts, products, vendedores, com
                 aside={
                   <>
                     <span className="text-sm font-semibold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-text-primary)' }}>{formatBRL(o.valor_total)}</span>
+                    {daOS && <Selo texto="Gerado por OS" fundo="#F3F4F6" cor="#4B5563" />}
+                    {incompleto && <Selo texto="Incompleto" fundo="#FEF9E7" cor="#9A7D0A" />}
                     <Selo {...STATUS_SELO[o.status]} />
                   </>
                 }
-                onClick={() => router.push(`/operacional/pedidos-venda/${o.id}`)}
+                onClick={() => router.push(daOS ? `/operacional/ordens-de-servico/${o.service_order_id}` : `/operacional/pedidos-venda/${o.id}`)}
                 actionsLabel={`pedido #${o.numero}`}
-                actions={[
+                actions={daOS ? [
+                  { icon: 'briefcase', label: 'Abrir ordem de serviço', onClick: () => router.push(`/operacional/ordens-de-servico/${o.service_order_id}`) },
+                ] : [
                   { icon: 'eye', label: 'Visualizar', onClick: () => router.push(`/operacional/pedidos-venda/${o.id}`) },
                   ...(next ? [{ icon: 'check' as const, label: STATUS_NEXT_LABEL[o.status], disabled: isBusy, onClick: () => handleAvancar(o) }] : []),
                   { icon: 'pencil', label: 'Editar', onClick: () => abrirEdicao(o) },
