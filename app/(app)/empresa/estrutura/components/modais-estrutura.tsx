@@ -7,8 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { Select } from '@/components/ui/select'
 import { toast } from '@/lib/toast'
-import { ROTULO_ADICIONAL, type AdicionalCargo } from '@/lib/folha/config'
-import { ADICIONAIS_CARGO } from '@/lib/validations/folha'
+import { ROTULO_ADICIONAL, adicionaisParaEscolher, adicionalEfetivo, type AdicionalCargo } from '@/lib/folha/config'
 import { maskMoeda } from '../../../pessoas/funcionarios/components/ficha/ficha-config'
 import { salvarCargoAction, salvarDepartamentoAction } from '../actions'
 import { descendentesDe, type Cargo, type Departamento } from '../tipos'
@@ -124,7 +123,7 @@ export function ModalCargo({ abertura, departamentos, cargos, companyId, onClose
           </div>
           <Select
             label="Adicional de risco"
-            options={ADICIONAIS_CARGO.map((a) => ({ value: a, label: ROTULO_ADICIONAL[a] }))}
+            options={adicionaisParaEscolher(adicional).map((a) => ({ value: a, label: ROTULO_ADICIONAL[a] + (adicionalEfetivo(a) !== a ? ' · desconsiderada por enquanto' : '') }))}
             value={adicional}
             onChange={(e) => setAdicional(e.target.value as AdicionalCargo)}
           />

@@ -1,10 +1,14 @@
 import { createAdminClient } from '@/lib/supabase/server'
-import { EXAME_DEMISSIONAL_ASSUNTO_PADRAO, EXAME_DEMISSIONAL_MODELO_PADRAO } from '@/lib/validations/rescisao'
+import { COMUNICADO_ASSUNTO_PADRAO, COMUNICADO_MODELO_PADRAO, EXAME_DEMISSIONAL_ASSUNTO_PADRAO, EXAME_DEMISSIONAL_MODELO_PADRAO } from '@/lib/validations/rescisao'
 import { montarEtapasRescisao, type Etapa } from './etapas'
 import type { Anotacao, Exame } from '../admissao/queries'
 
 export type ConfigRescisao = {
   etapas: Etapa[]
+  /** Comunicado de desligamento por e-mail, ao registrar o aviso prévio (migration 20261211000123) */
+  comunicado_notificar: boolean
+  comunicado_assunto: string
+  comunicado_modelo: string
   exame_notificar: boolean
   exame_assunto: string
   exame_modelo: string
@@ -15,6 +19,9 @@ export async function getConfigRescisao(companyId: string): Promise<ConfigRescis
   const { data } = await createAdminClient().from('termination_settings').select('*').eq('company_id', companyId).maybeSingle()
   return {
     etapas: montarEtapasRescisao(data?.etapas),
+    comunicado_notificar: data?.comunicado_notificar ?? true,
+    comunicado_assunto: data?.comunicado_assunto || COMUNICADO_ASSUNTO_PADRAO,
+    comunicado_modelo: data?.comunicado_modelo || COMUNICADO_MODELO_PADRAO,
     exame_notificar: data?.exame_notificar ?? true,
     exame_assunto: data?.exame_assunto || EXAME_DEMISSIONAL_ASSUNTO_PADRAO,
     exame_modelo: data?.exame_modelo || EXAME_DEMISSIONAL_MODELO_PADRAO,

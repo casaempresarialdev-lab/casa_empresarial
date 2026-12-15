@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
+import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { StatusBadge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -10,34 +11,27 @@ import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-
 import { Tabs } from '@/components/ui/form-steps'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import { toast } from '@/lib/toast'
-import { custoEmpresaMensal, descontoMensal, descricaoDesconto, valorMensal, DIAS_UTEIS_MES } from '@/lib/beneficios-calculo'
+import { descricaoDesconto } from '@/lib/beneficios-calculo'
+import { SeletorMes, SeloFolha, rotuloMes } from '@/components/ui/seletor-mes'
 import { iniciais } from '../../funcionarios/components/ficha/ficha-config'
 import { deleteBenefitAction } from '../actions'
 import { ModalBeneficio } from './modal-beneficio'
-import type { CompanyBenefit, EmployeeWithBenefits } from '../queries'
+import type { CompanyBenefit } from '../queries'
+import type { CustoPessoaMes, CustosDoMes } from '../../folha-de-pagamento/queries-custos'
 
 interface Props {
   companyId: string
   benefits: CompanyBenefit[]
-  employees: EmployeeWithBenefits[]
+  /** Benefícios de cada pessoa no mês escolhido, do cálculo da Folha */
+  custos: CustosDoMes
   photoUrls: Record<string, string>
 }
 
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
-/** Oferecido, descontado e custo da empresa de uma pessoa, por mês */
-function totaisDe(emp: EmployeeWithBenefits, benefits: CompanyBenefit[]) {
-  return emp.employee_benefits.reduce((t, eb) => {
-    const b = benefits.find((x) => x.id === eb.benefit_id)
-    if (!b) return t
-    return {
-      oferecido: t.oferecido + valorMensal(b, eb.valor_override),
-      descontado: t.descontado + descontoMensal(b, eb.valor_override, emp.salario),
-      custo: t.custo + custoEmpresaMensal(b, eb.valor_override, emp.salario),
-    }
-  }, { oferecido: 0, descontado: 0, custo: 0 })
-}
+/** Desconto do colaborador no mês, somando os benefícios */
+const descontoDe = (p: CustoPessoaMes) => p.beneficios.reduce((s, b) => s + b.desconto, 0)
 
 function Selo({ children }: { children: React.ReactNode }) {
   return (
@@ -56,8 +50,28 @@ function Avatar({ src, nome }: { src?: string; nome: string }) {
   )
 }
 
+/** Valor de um benefício para a pessoa no mês (pelos dias trabalhados); null quando ela não recebe */
+function valorDoBeneficio(p: CustoPessoaMes, nome: string) {
+  const doNome = p.beneficios.filter((b) => b.nome === nome)
+  return doNome.length ? doNome.reduce((s, b) => s + b.oferecido, 0) : null
+}
+
+/** Coluna com rótulo em cima, no padrão da tela de Encargos */
+function Valor({ rotulo, valor, desconto }: { rotulo: string; valor: number | null; desconto?: boolean }) {
+  const vazio = !valor
+  return (
+    <span className="text-right min-w-0">
+      <span className="block text-[11px] truncate" style={{ color: 'var(--color-text-muted)' }} title={rotulo}>{rotulo}</span>
+      <span className="block text-sm font-semibold tabular-nums whitespace-nowrap" style={{ color: vazio ? 'var(--color-text-muted)' : desconto ? '#B91C1C' : 'var(--color-text-primary)' }}>
+        {vazio ? '—' : `${desconto ? '− ' : ''}${moeda(valor)}`}
+      </span>
+    </span>
+  )
+}
+
 // Benefícios: o que cada funcionário recebe e o catálogo da empresa. Ações dentro da caixa, como nas demais telas.
-export function BeneficiosClient({ companyId, benefits, employees, photoUrls }: Props) {
+export function BeneficiosClient({ companyId, benefits, custos, photoUrls }: Props) {
+  const pessoas = custos.pessoas
   const router = useRouter()
   const [aba, setAba] = useState(0)
 
@@ -73,14 +87,16 @@ export function BeneficiosClient({ companyId, benefits, employees, photoUrls }: 
   const [buscaCatalogo, setBuscaCatalogo] = useState('')
 
   const ativos = benefits.filter((b) => b.ativo)
-  const geral = employees.reduce((t, e) => {
-    const p = totaisDe(e, ativos)
-    return { custo: t.custo + p.custo, descontado: t.descontado + p.descontado }
-  }, { custo: 0, descontado: 0 })
+  // Colunas: os benefícios ativos do catálogo e, num mês passado, os que ainda aparecem na folha dele
+  const colunas = [...new Set([...ativos.map((b) => b.nome), ...pessoas.flatMap((p) => p.beneficios.map((b) => b.nome))])]
+  const geral = {
+    custo: pessoas.reduce((s, p) => s + p.custoBeneficios, 0),
+    descontado: pessoas.reduce((s, p) => s + descontoDe(p), 0),
+  }
 
   const qFuncionario = buscaFuncionario.toLowerCase()
-  const funcionariosVisiveis = employees
-    .filter((e) => beneficioFiltro === 'todos' || e.employee_benefits.some((b) => b.benefit_id === beneficioFiltro))
+  const funcionariosVisiveis = pessoas
+    .filter((e) => beneficioFiltro === 'todos' || valorDoBeneficio(e, beneficioFiltro) !== null)
     .filter((e) => !qFuncionario || e.nome.toLowerCase().includes(qFuncionario) || (e.cargo ?? '').toLowerCase().includes(qFuncionario))
 
   const qCatalogo = buscaCatalogo.toLowerCase()
@@ -114,23 +130,37 @@ export function BeneficiosClient({ companyId, benefits, employees, photoUrls }: 
 
       <Tabs labels={['Por funcionário', 'Catálogo']} step={aba} onSelect={setAba} />
 
+      {/* Quanto a empresa gasta com cada benefício, o desconto e o total (todos os ativos, sem os filtros da lista) */}
+      {aba === 0 && colunas.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 mb-6">
+          {colunas.map((nome, i) => {
+            const quem = pessoas.filter((p) => valorDoBeneficio(p, nome) !== null)
+            return (
+              <SummaryCard
+                key={nome}
+                icon="wallet"
+                title={nome}
+                value={moeda(quem.reduce((s, p) => s + (valorDoBeneficio(p, nome) ?? 0), 0))}
+                caption={`${rotuloMes(custos.mesAno)} · ${plural(quem.length, 'pessoa', 'pessoas')}`}
+                delay={i * 60}
+              />
+            )
+          })}
+          <SummaryCard icon="file" title="Desconto dos colaboradores" value={moeda(geral.descontado)} caption={`${rotuloMes(custos.mesAno)} · sai do salário`} delay={colunas.length * 60} />
+          <SummaryCard icon="dollar" title="Custo da empresa" value={moeda(geral.custo)} caption={`${rotuloMes(custos.mesAno)} · ${plural(pessoas.length, 'pessoa na folha', 'pessoas na folha')}`} delay={(colunas.length + 1) * 60} />
+        </div>
+      )}
+
       {/* Por funcionário */}
       <div className={aba === 0 ? 'app-card p-5 flex flex-col gap-4' : 'hidden'}>
-        <div>
-          <h2 className="text-lg font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>
-            {moeda(geral.custo)} <span className="text-sm font-medium" style={{ color: 'var(--color-text-muted)' }}>por mês de custo da empresa</span>
-          </h2>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-            {moeda(geral.descontado)} descontados dos colaboradores · {plural(employees.length, 'funcionário ativo', 'funcionários ativos')} · benefícios por dia com {DIAS_UTEIS_MES} dias úteis
-          </p>
-        </div>
+        <SeletorMes mesAno={custos.mesAno}><SeloFolha fechada={custos.fechada} /></SeletorMes>
 
         <div className="flex flex-wrap items-center gap-2">
           <FilterSelect
             value={beneficioFiltro}
             onChange={setBeneficioFiltro}
             label="Filtrar por benefício"
-            options={[{ value: 'todos', label: 'Todos os benefícios' }, ...ativos.map((b) => ({ value: b.id, label: b.nome }))]}
+            options={[{ value: 'todos', label: 'Todos os benefícios' }, ...colunas.map((nome) => ({ value: nome, label: nome }))]}
           />
           <SearchField value={buscaFuncionario} onChange={setBuscaFuncionario} placeholder="Pesquisar por nome ou cargo..." />
           {(beneficioFiltro !== 'todos' || buscaFuncionario) && (
@@ -139,31 +169,51 @@ export function BeneficiosClient({ companyId, benefits, employees, photoUrls }: 
         </div>
 
         <ul className="flex flex-col gap-3">
-          {ativos.length === 0
+          {colunas.length === 0
             ? <ListEmpty>Cadastre benefícios na aba Catálogo para vê-los aqui.</ListEmpty>
-            : funcionariosVisiveis.length === 0 && <ListEmpty>{employees.length === 0 ? 'Nenhum funcionário ativo.' : 'Nenhum funcionário encontrado.'}</ListEmpty>}
-          {ativos.length > 0 && funcionariosVisiveis.map((e) => {
-            const nomes = ativos.filter((b) => e.employee_benefits.some((x) => x.benefit_id === b.id)).map((b) => b.nome)
-            const totais = totaisDe(e, ativos)
+            : funcionariosVisiveis.length === 0 && <ListEmpty>{pessoas.length === 0 ? 'Ninguém na folha deste mês.' : 'Nenhum funcionário encontrado.'}</ListEmpty>}
+          {colunas.length > 0 && funcionariosVisiveis.map((e) => {
+            const totais = { descontado: descontoDe(e), custo: e.custoBeneficios }
+            const valores = colunas.map((nome) => valorDoBeneficio(e, nome))
+            const abrirFicha = () => router.push(`/pessoas/funcionarios/${e.id}?aba=beneficios`)
             return (
               <ListItem
                 key={e.id}
                 media={<Avatar src={photoUrls[e.id]} nome={e.nome} />}
                 title={e.nome}
-                subtitle={[e.cargo, nomes.length ? nomes.join(', ') : 'Sem benefícios'].filter(Boolean).join(' · ')}
-                aside={
-                  <span className="flex flex-col items-end">
-                    <span className="text-sm font-semibold whitespace-nowrap" style={{ color: 'var(--color-text-primary)' }}>{moeda(totais.oferecido)}</span>
-                    {totais.descontado > 0 && <span className="text-xs whitespace-nowrap" style={{ color: 'var(--color-text-muted)' }}>desconta {moeda(totais.descontado)}</span>}
-                  </span>
+                subtitle={
+                  <>
+                    {/* Telas menores: os valores em texto; nas largas, em colunas */}
+                    <span className="xl:hidden">
+                      {[...colunas.flatMap((nome, i) => (valores[i] ? [`${nome} ${moeda(valores[i])}`] : [])),totais.descontado > 0 && `Desconto ${moeda(totais.descontado)}`].filter(Boolean).join(' · ') || 'Sem benefícios'}
+                    </span>
+                    <span className="hidden xl:inline">{e.cargo ?? 'Sem cargo informado'}</span>
+                  </>
                 }
-                onClick={() => router.push(`/pessoas/funcionarios/${e.id}?aba=beneficios`)}
+                aside={
+                  <>
+                    <span className="hidden xl:grid gap-4" style={{ gridTemplateColumns: `repeat(${colunas.length + 1}, 7rem)` }}>
+                      {colunas.map((nome, i) => <Valor key={nome} rotulo={nome} valor={valores[i]} />)}
+                      <Valor rotulo="Desconto" valor={totais.descontado} desconto />
+                    </span>
+                    <span className="xl:w-28 text-right">
+                      <span className="block text-[11px]" style={{ color: 'var(--color-text-muted)' }}>Total</span>
+                      <span className="block font-bold tabular-nums whitespace-nowrap" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>{moeda(totais.custo)}</span>
+                    </span>
+                  </>
+                }
+                onClick={abrirFicha}
                 actionsLabel={e.nome}
-                actions={[{ icon: 'eye', label: 'Ver benefícios na ficha', onClick: () => router.push(`/pessoas/funcionarios/${e.id}?aba=beneficios`) }]}
+                actions={[{ icon: 'eye', label: 'Ver benefícios na ficha', onClick: abrirFicha }]}
               />
             )
           })}
         </ul>
+
+        <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+          Total = benefícios menos o desconto dos colaboradores (custo da empresa). Mesmo cálculo da Folha de Pagamento do mês: benefício por dia conta os dias trabalhados.
+          {custos.fechada ? ' Folha fechada: valores do fechamento.' : ' Folha aberta: estimativa com a equipe e o ponto de agora.'}
+        </p>
       </div>
 
       {/* Catálogo */}

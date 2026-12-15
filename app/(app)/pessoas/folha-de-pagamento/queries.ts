@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { generateRange } from '@/lib/escala/generate'
 import { somarDias } from '@/lib/escala/periodo'
-import { CONFIG_FOLHA_PADRAO, adicionalDaPessoa, diasDsr, insalubridadeDoCargo, periodoApuracao, vencimentosFolha, type ConfigFolha } from '@/lib/folha/config'
+import { CONFIG_FOLHA_PADRAO, DSR_HABILITADO, comTravas, adicionalDaPessoa, diasDsr, insalubridadeDoCargo, periodoApuracao, vencimentosFolha, type ConfigFolha } from '@/lib/folha/config'
 import { apurarPonto, divisorHoras, type AjustesFolha, type ApuracaoPonto, type InsumosFolha, type RegistroPonto } from '@/lib/folha/calculo'
 import type { ReciboFerias } from '@/lib/folha/recibos'
 import type { BeneficioCalculo } from '@/lib/beneficios-calculo'
@@ -34,7 +34,7 @@ export type FolhaDoMes = {
 export async function getConfigFolha(companyId: string): Promise<ConfigFolha> {
   const { data, error } = await createAdminClient().from('payroll_settings').select('*').eq('company_id', companyId).maybeSingle()
   if (error) console.error('[folha] configuração indisponível:', error.message)
-  return { ...CONFIG_FOLHA_PADRAO, ...((data ?? {}) as Partial<ConfigFolha>) }
+  return comTravas({ ...CONFIG_FOLHA_PADRAO, ...((data ?? {}) as Partial<ConfigFolha>) })
 }
 
 type Funcionario = {
@@ -104,10 +104,11 @@ export async function montarFolha(companyId: string, mesAno: string): Promise<Fo
     .select(`*, employee_benefits(valor_override, benefit:benefit_id(*))`)
     .eq('company_id', companyId)
     .order('nome', { ascending: true })
-  // Mês fechado: quem estava na folha, mesmo que já tenha saído da empresa
+  // Mês fechado: quem estava na folha, mesmo que já tenha saído da empresa.
+  // Aberto: a equipe atual, sem quem só foi admitido depois do mês.
   consulta = fechada
     ? consulta.in('id', fechados.map((l) => l.employee_id))
-    : consulta.in('status', ['ativo', 'experiencia', 'ferias', 'afastado']).gt('salario', 0)
+    : consulta.in('status', ['ativo', 'experiencia', 'ferias', 'afastado']).gt('salario', 0).or(`data_admissao.is.null,data_admissao.lte.${fim}`)
 
   const config = await getConfigFolha(companyId)
   const periodo = periodoApuracao(mesAno, config)
@@ -164,7 +165,7 @@ export async function montarFolha(companyId: string, mesAno: string): Promise<Fo
     return { ...legado, recibo }
   }
 
-  const dsr = config.dsr_reflexo_ativo || config.dsr_desconta_falta
+  const dsr = DSR_HABILITADO && (config.dsr_reflexo_ativo || config.dsr_desconta_falta)
     ? { ...diasDsr(periodo.inicio, periodo.fim, feriados), reflexo: config.dsr_reflexo_ativo, descontaFalta: config.dsr_desconta_falta }
     : undefined
   const noturno = config.noturno_ativo ? { pct: Number(config.noturno_percentual), reduzida: config.noturno_hora_reduzida } : undefined

@@ -7,6 +7,7 @@ import { exigirAcessoPagina } from '@/lib/auth/acesso'
 import { getClinicas, getConfigAdmissao } from '../admissao/queries'
 import { getConfigRescisao } from '../rescisao/queries'
 import { getConfigFolha } from '../folha-de-pagamento/queries'
+import { adicionalEfetivo, type AdicionalCargo } from '@/lib/folha/config'
 import { ConfigAbas } from '../../configuracoes/components/config-abas'
 import { ConfigAdmissao } from '../../configuracoes/components/config-admissao'
 import { ConfigRescisao } from '../../configuracoes/components/config-rescisao'
@@ -40,8 +41,9 @@ export default async function ConfiguracoesPessoasPage() {
     admin.from('employees').select('*').eq('company_id', companyId).not('status', 'in', '(inativo,demitido)'),
   ])
   const adicionais = {
-    cargos: ((posicoes ?? []) as { adicional?: string | null }[]).filter((p) => p.adicional && p.adicional !== 'nenhum').length,
-    excecoes: ((pessoas ?? []) as { adicional_risco?: string | null }[]).filter((p) => p.adicional_risco).length,
+    // Só os adicionais que contam hoje (insalubridade desligada não entra)
+    cargos: ((posicoes ?? []) as { adicional?: string | null }[]).filter((p) => p.adicional && adicionalEfetivo(p.adicional as AdicionalCargo) !== 'nenhum').length,
+    excecoes: ((pessoas ?? []) as { adicional_risco?: string | null }[]).filter((p) => p.adicional_risco && adicionalEfetivo(p.adicional_risco as AdicionalCargo) !== 'nenhum').length,
   }
 
   return (

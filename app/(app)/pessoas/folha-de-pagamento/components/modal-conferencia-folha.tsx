@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/ui/modal'
 import { toast } from '@/lib/toast'
 import { CAMPOS_FOLHA, calcularFolha, horas, horasNoturnasPagas, type AjustesFolha, type CampoFolha } from '@/lib/folha/calculo'
+import { DSR_HABILITADO } from '@/lib/folha/config'
 import { maskMoeda, normalizarValor } from '../../funcionarios/components/ficha/ficha-config'
 import { salvarConferenciaAction } from '../actions'
 import type { LinhaFolha } from '../queries'
@@ -180,7 +181,8 @@ export function ModalConferenciaFolha({ linha, companyId, mesAno, somenteLeitura
           <h3 className={titulo} style={{ color: 'var(--color-text-muted)' }}>Descontos e ausências</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {Campo({ campo: 'desconto_faltas', rotulo: 'Faltas', apurado: `Desconta ${moeda(r.valorFaltas)}` })}
-            {Campo({ campo: 'dsr_perdido', rotulo: 'DSR perdido por falta', apurado: insumos.dsr?.descontaFalta ? `Desconta ${moeda(r.valorDsrPerdido)} · 1 por semana com falta` : 'Desligado nas configurações' })}
+            {/* DSR oculto por enquanto; numa folha fechada com DSR, o campo ainda aparece */}
+            {(DSR_HABILITADO || !!insumos.dsr) && Campo({ campo: 'dsr_perdido', rotulo: 'DSR perdido por falta', apurado: insumos.dsr?.descontaFalta ? `Desconta ${moeda(r.valorDsrPerdido)} · 1 por semana com falta` : 'Desligado nas configurações' })}
             {Campo({ campo: 'atestados', rotulo: 'Atestados', apurado: 'Não desconta do salário' })}
             {Campo({ campo: 'desconto_atrasos', rotulo: 'Atrasos', apurado: `${horas(ponto.atrasoMin)} apuradas` })}
             {Campo({ campo: 'desconto_adiantamento', rotulo: 'Adiantamento', apurado: insumos.adiantamentoPct ? `${insumos.adiantamentoPct}% do salário` : 'Informado na conferência' })}

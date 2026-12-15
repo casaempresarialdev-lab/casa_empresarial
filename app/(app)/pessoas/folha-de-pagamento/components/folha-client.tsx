@@ -13,7 +13,7 @@ import { Modal } from '@/components/ui/modal'
 import { toast } from '@/lib/toast'
 import { baixarHolerite } from '@/components/modules/folha/baixar-holerite'
 import { calcularFolha, horas, type MotivoSemApuracao, type ResultadoFolha } from '@/lib/folha/calculo'
-import { fmtDataBr } from '@/lib/folha/config'
+import { DSR_HABILITADO, fmtDataBr } from '@/lib/folha/config'
 import { montarHolerite } from '@/lib/folha/holerite'
 import { iniciais } from '../../funcionarios/components/ficha/ficha-config'
 import type { Company } from '../../../empresa/queries'
@@ -302,7 +302,7 @@ export function FolhaClient({ linhas, fechada, mesAno, company, companyId, readO
         </ul>
 
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          {responsavel === 'contabilidade' ? 'Estimativa para envio à contabilidade' : 'Cálculo do sistema'}, com INSS e IRRF pelas tabelas de 2026, DSR, adicional noturno e adicionais de risco do cargo, como definido em Pessoas → Configurações. Férias aprovadas são pagas no recibo de férias, 2 dias antes do início.
+          {responsavel === 'contabilidade' ? 'Estimativa para envio à contabilidade' : 'Cálculo do sistema'}, com INSS e IRRF pelas tabelas de 2026, {DSR_HABILITADO ? 'DSR, ' : ''}adicional noturno e adicionais de risco do cargo, como definido em Pessoas → Configurações. Férias aprovadas são pagas no recibo de férias, 2 dias antes do início.
         </p>
       </div>
 

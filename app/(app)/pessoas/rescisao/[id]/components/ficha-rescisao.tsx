@@ -146,7 +146,7 @@ export function FichaRescisao({ rescisao: r, config, anotacoes, exames, clinicas
               onAlternar={() => alternar(R_AVISO)}
             >
               {na(R_AVISO)
-                ? <AvisoPrevio companyId={companyId} rescisaoId={r.id} dataAdmissao={r.employee.data_admissao} />
+                ? <AvisoPrevio companyId={companyId} rescisaoId={r.id} dataAdmissao={r.employee.data_admissao} emailFuncionario={r.employee.email} comunicadoLigado={config.comunicado_notificar} />
                 : (
                   <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
                     {modalidadeAvisoLabel(r.aviso_modalidade)}, {r.aviso_dias} dias. Comunicado em {fmtData(r.aviso_comunicacao!)}; último dia de trabalho em {fmtData(r.ultimo_dia!)}.

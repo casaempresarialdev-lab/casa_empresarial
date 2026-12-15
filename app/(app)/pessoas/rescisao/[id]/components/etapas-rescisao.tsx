@@ -44,12 +44,21 @@ function Rodape({ children }: { children: React.ReactNode }) {
 
 // ── Aviso prévio ─────────────────────────────────────────────────────────────
 
-export function AvisoPrevio({ companyId, rescisaoId, dataAdmissao }: { companyId: string; rescisaoId: string; dataAdmissao: string | null }) {
+export function AvisoPrevio({ companyId, rescisaoId, dataAdmissao, emailFuncionario, comunicadoLigado }: {
+  companyId: string
+  rescisaoId: string
+  dataAdmissao: string | null
+  /** E-mail da ficha do funcionário, para o comunicado de desligamento */
+  emailFuncionario: string | null
+  /** Pessoas → Configurações → Rescisão: o comunicado vem marcado */
+  comunicadoLigado: boolean
+}) {
   const router = useRouter()
   const [modalidade, setModalidade] = useState('')
   const [comunicacao, setComunicacao] = useState(hojeIso())
   const [dias, setDias] = useState(String(diasAvisoPrevio(dataAdmissao, hojeIso())))
   const [ultimoDia, setUltimoDia] = useState('')
+  const [enviarComunicado, setEnviarComunicado] = useState(comunicadoLigado && !!emailFuncionario)
   const [enviando, setEnviando] = useState(false)
 
   // Último dia sugerido: trabalhado, a comunicação mais os dias do aviso; indenizado ou dispensado, a própria comunicação
@@ -58,12 +67,16 @@ export function AvisoPrevio({ companyId, rescisaoId, dataAdmissao }: { companyId
   async function registrar() {
     if (!modalidade) { toast.error('Escolha a modalidade do aviso.'); return }
     setEnviando(true)
-    const r = await toast.promise(registrarAvisoPrevioAction(companyId, rescisaoId, { modalidade, comunicacao, dias, ultimo_dia: ultimoDia }), {
-      loading: 'Registrando o aviso prévio…',
-      success: aposEtapa('Aviso prévio registrado.'),
-      error: 'Não foi possível registrar o aviso.',
-    })
+    const r = await toast.promise(
+      registrarAvisoPrevioAction(companyId, rescisaoId, { modalidade, comunicacao, dias, ultimo_dia: ultimoDia, enviar_comunicado: enviarComunicado }),
+      {
+        loading: enviarComunicado ? 'Registrando o aviso e enviando o comunicado…' : 'Registrando o aviso prévio…',
+        success: (res) => aposEtapa(`Aviso prévio registrado${'email' in res && res.email === 'enviado' ? ' e comunicado enviado por e-mail' : ''}.`)(res),
+        error: 'Não foi possível registrar o aviso.',
+      },
+    )
     setEnviando(false)
+    if ('email' in r && r.email === 'falhou') toast.error('O comunicado não foi enviado por e-mail. Avise o funcionário por outro meio.')
     if (!('error' in r)) router.refresh()
   }
 
@@ -106,6 +119,24 @@ export function AvisoPrevio({ companyId, rescisaoId, dataAdmissao }: { companyId
           hint={modalidade === 'trabalhado' ? 'Calculado pelos dias do aviso; ajuste se precisar.' : 'Sem cumprir o aviso, costuma ser o dia da comunicação.'}
         />
       </div>
+      <label className={`flex items-start gap-2.5 text-sm ${emailFuncionario ? 'cursor-pointer' : 'opacity-60'}`} style={{ color: 'var(--color-text-secondary)' }}>
+        <input
+          type="checkbox"
+          className="mt-0.5 w-4 h-4 shrink-0"
+          style={{ accentColor: 'var(--color-brand)' }}
+          checked={enviarComunicado}
+          disabled={!emailFuncionario}
+          onChange={(e) => setEnviarComunicado(e.target.checked)}
+        />
+        <span>
+          <span className="font-medium">Enviar o comunicado de desligamento por e-mail</span>
+          <span className="block text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+            {emailFuncionario
+              ? `Para ${emailFuncionario}, com o texto de Pessoas → Configurações → Rescisão.`
+              : 'A ficha do funcionário não tem e-mail: comunique por outro meio.'}
+          </span>
+        </span>
+      </label>
       <Rodape><Button type="button" onClick={registrar} loading={enviando}>Registrar aviso prévio</Button></Rodape>
     </div>
   )

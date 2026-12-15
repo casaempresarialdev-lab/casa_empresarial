@@ -13,6 +13,8 @@ import { Welcome } from '@/components/modules/dashboard/welcome'
 import { IntroProvider } from '@/components/modules/dashboard/intro'
 import { getPermissoes } from '@/lib/auth/acesso'
 import { pode } from '@/lib/acesso/catalogo'
+import { getAtalhos } from '@/lib/atalhos'
+import { InicioColaborador } from '@/components/modules/dashboard/inicio-colaborador'
 // import { cargoDoUsuario } from '@/lib/atalhos' // Ferramentas desligadas
 
 export const dynamic = 'force-dynamic'
@@ -156,6 +158,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // O perfil de acesso escolhe os blocos. Colaborador vê só o Calendário: o resumo traz dados da empresa.
   const { permissoes } = await getPermissoes(companyId)
   const colaborador = rows.find(m => m.company_id === companyId)?.role === 'colaborador'
+
+  // Modo "Sou colaborador" ligado (quem tem acesso duplo): a Visão geral mostra a tela inicial do colaborador.
+  // Mesma regra do menu lateral: só vale para quem não é colaborador puro e tem atalhos de colaborador.
+  if (!colaborador && cookieStore.get('modo_colaborador')?.value === '1') {
+    const atalhos = await getAtalhos({ companyId, profileId: user.id, colaborador: false, permissoes })
+    if (atalhos.length > 0) return <InicioColaborador companyId={companyId} profileId={user.id} />
+  }
+
   const verSuaCasa = !colaborador && pode(permissoes, 'visao-geral.sua-casa')
   const verCalendario = colaborador || pode(permissoes, 'visao-geral.calendario')
   const verBaterPonto = colaborador || pode(permissoes, 'visao-geral.bater-ponto')

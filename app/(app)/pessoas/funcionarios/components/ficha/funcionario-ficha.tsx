@@ -12,8 +12,7 @@ import { FileViewer, triggerDownload, type ViewerFile } from '@/components/ui/fi
 import { DependentesFicha } from './dependentes-ficha'
 import { EscalaResumo, ExamesFicha, FeriasFicha } from './ficha-extras'
 import { toast } from '@/lib/toast'
-import { ROTULO_ADICIONAL } from '@/lib/folha/config'
-import { ADICIONAIS_CARGO } from '@/lib/validations/folha'
+import { ROTULO_ADICIONAL, adicionaisParaEscolher, adicionalEfetivo } from '@/lib/folha/config'
 import {
   createEmployeeAction, updateEmployeeAction, generateOnboardingTokenAction, grantSystemAccessAction,
   getEmployeeDocUrlAction,
@@ -492,10 +491,11 @@ export function FuncionarioFicha({
       )
     }
     const desligado = v.status === 'demitido' || v.status === 'inativo'
-    const doCargo = cargos.find((c) => c.id === v.position_id)?.adicional ?? 'nenhum'
+    // Insalubridade desligada por enquanto (INSALUBRIDADE_HABILITADA): o cargo com insalubridade conta como "Nenhum"
+    const doCargo = adicionalEfetivo(cargos.find((c) => c.id === v.position_id)?.adicional ?? 'nenhum')
     const opcoesAdicional = [
       { value: '', label: `Igual ao cargo (${ROTULO_ADICIONAL[doCargo]})` },
-      ...ADICIONAIS_CARGO.map((a) => ({ value: a, label: ROTULO_ADICIONAL[a] })),
+      ...adicionaisParaEscolher(v.adicional_risco).map((a) => ({ value: a, label: ROTULO_ADICIONAL[a] + (adicionalEfetivo(a) !== a ? ' · desconsiderada por enquanto' : '') })),
     ]
     return (
       <div className="flex flex-col gap-6">

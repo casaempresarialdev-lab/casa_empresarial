@@ -141,7 +141,7 @@ export async function salvarEtapasRescisaoAction(companyId: string, data: unknow
   })
 }
 
-/** E-mail do exame demissional (as clínicas e a guia geral são as da admissão) */
+/** E-mails da rescisão: comunicado de desligamento e exame demissional (as clínicas e a guia geral são as da admissão) */
 export async function salvarConfigRescisaoAction(companyId: string, data: unknown) {
   const negado = await semAcesso('pessoas.configuracoes', companyId)
   if (negado) return negado
@@ -154,6 +154,9 @@ export async function salvarConfigRescisaoAction(companyId: string, data: unknow
 
   const { error } = await auth.admin.from('termination_settings').upsert({
     company_id: companyId,
+    comunicado_notificar: parsed.data.comunicado_notificar,
+    comunicado_assunto: parsed.data.comunicado_assunto,
+    comunicado_modelo: parsed.data.comunicado_modelo,
     exame_notificar: parsed.data.exame_notificar,
     exame_assunto: parsed.data.exame_assunto,
     exame_modelo: parsed.data.exame_modelo,

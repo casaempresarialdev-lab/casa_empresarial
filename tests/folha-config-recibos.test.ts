@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { apurarPonto, calcInss, calcIrrf, calcularFolha, minutosNoturnos, type ApuracaoPonto } from '@/lib/folha/calculo'
-import { CONFIG_FOLHA_PADRAO as P, adicionalDaPessoa, diaBancarioAte, diasDsr, insalubridadeDoCargo, periodoApuracao, vencimentosFolha } from '@/lib/folha/config'
+import { CONFIG_FOLHA_PADRAO as P, INSALUBRIDADE_HABILITADA, adicionalDaPessoa, diaBancarioAte, diasDsr, insalubridadeDoCargo, periodoApuracao, vencimentosFolha } from '@/lib/folha/config'
 import { montarHolerite, type DocumentoHolerite } from '@/lib/folha/holerite'
 import { avosDecimo, calcularDecimo, calcularReciboFerias, mediaVariaveis } from '@/lib/folha/recibos'
 import { configFolhaSchema } from '@/lib/validations/folha'
@@ -32,12 +32,27 @@ describe('período e vencimentos', () => {
     expect(vencimentosFolha('2026-11', P, []).beneficios).toBe('2026-12-05')
     expect(vencimentosFolha('2026-11', { ...P, beneficios_dia: 8 }, []).beneficios).toBe('2026-12-08')
   })
+  it('salário no último dia útil do mês ou em dia fixo do próprio mês', () => {
+    // 31/10/2026 é sábado: o último dia útil é a sexta, 30
+    expect(vencimentosFolha('2026-10', { ...P, pagamento_tipo: 'ultimo_dia_util' }, []).salario).toBe('2026-10-30')
+    expect(vencimentosFolha('2026-11', { ...P, pagamento_tipo: 'ultimo_dia_util' }, []).salario).toBe('2026-11-30')
+    expect(vencimentosFolha('2026-11', { ...P, pagamento_tipo: 'dia_fixo', pagamento_dia: 1, pagamento_mes: 'seguinte' }, []).salario).toBe('2026-12-01')
+    expect(vencimentosFolha('2026-11', { ...P, pagamento_tipo: 'dia_fixo', pagamento_dia: 30, pagamento_mes: 'competencia' }, []).salario).toBe('2026-11-30')
+    // Dia 31 em fevereiro: o último dia do mês
+    expect(vencimentosFolha('2027-02', { ...P, pagamento_tipo: 'dia_fixo', pagamento_dia: 31, pagamento_mes: 'competencia' }, []).salario).toBe('2027-02-28')
+  })
+  it('benefícios antes do mês começar e adiantamento no próprio mês', () => {
+    expect(vencimentosFolha('2026-12', { ...P, beneficios_dia: 30, beneficios_mes: 'anterior' }, []).beneficios).toBe('2026-11-30')
+    expect(vencimentosFolha('2026-03', { ...P, beneficios_dia: 30, beneficios_mes: 'anterior' }, []).beneficios).toBe('2026-02-28')
+    expect(vencimentosFolha('2026-11', { ...P, beneficios_dia: 10, beneficios_mes: 'competencia' }, []).beneficios).toBe('2026-11-10')
+    expect(vencimentosFolha('2026-11', { ...P, adiantamento_dia: 15 }, []).adiantamento).toBe('2026-11-15')
+  })
   it('prazos "até" no último dia bancário', () => {
     expect(diaBancarioAte('2026-12-20', [])).toBe('2026-12-18')
     expect(diaBancarioAte('2026-11-30', [])).toBe('2026-11-30')
   })
   it('configuração: dia de corte obrigatório no modo corte', () => {
-    const cfg = { ...P, modo_periodo: 'corte', dia_corte: null, holerite_modo: 'sistema' }
+    const cfg = { ...P, modo_periodo: 'corte', dia_corte: null, holerite_modo: 'sistema', beneficios_quando: 'salario' }
     expect(configFolhaSchema.safeParse(cfg).success).toBe(false)
     expect(configFolhaSchema.safeParse({ ...cfg, dia_corte: 20 }).success).toBe(true)
     expect(configFolhaSchema.safeParse({ ...cfg, modo_periodo: 'mes' }).success).toBe(true)
@@ -117,7 +132,10 @@ describe('adicionais de risco', () => {
     expect(adicionalDaPessoa({ tem_periculosidade: true }, null)).toBe('periculosidade')
     expect(adicionalDaPessoa({ adicional_risco: null, tem_periculosidade: true }, null)).toBe('nenhum')
   })
-  it('insalubridade sobre o mínimo ou o salário', () => {
+  it.skipIf(INSALUBRIDADE_HABILITADA)('insalubridade desligada não entra no cálculo', () => {
+    expect(insalubridadeDoCargo('insalubridade_20', P, 3000)).toBeUndefined()
+  })
+  it.skipIf(!INSALUBRIDADE_HABILITADA)('insalubridade sobre o mínimo ou o salário', () => {
     expect(insalubridadeDoCargo('insalubridade_20', P, 3000)).toEqual({ pct: 20, valor: 324.2 })
     expect(insalubridadeDoCargo('insalubridade_10', { ...P, insalubridade_base: 'salario_base' }, 3000)).toEqual({ pct: 10, valor: 300 })
     expect(insalubridadeDoCargo('insalubridade_40', P, 3000, 0.5)?.valor).toBe(324.2)
