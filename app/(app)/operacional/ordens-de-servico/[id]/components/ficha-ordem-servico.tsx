@@ -9,11 +9,15 @@ import { Icon } from '@/components/ui/icon'
 import { toast } from '@/lib/toast'
 import {
   agendarServicoAction, aprovarClienteAction, avancarEtapaPersonalizadaAction, concluirExecucaoAction, emitirPropostaAction,
+  enviarPropostaEmailAction,
 } from '../../actions'
 import {
   ETAPA_AGENDAR, ETAPA_APROVACAO_CLIENTE, ETAPA_EXECUCAO, ETAPA_FINAL, ETAPA_PROPOSTA, isPersonalizada, type Etapa,
 } from '../../etapas'
 import type { ServiceOrder } from '../../queries'
+import type { ProposalTemplate } from '../../../propostas/queries'
+import { renderPropostaHtml } from '@/lib/propostas/render'
+import { BLOCOS_PADRAO, type PropostaContexto } from '@/lib/propostas/types'
 import { ModalOrdemServico } from '../../components/modal-ordem-servico'
 
 function formatBRL(val: number) {
@@ -23,11 +27,6 @@ function formatData(iso: string | null) {
   if (!iso) return null
   const d = new Date(iso)
   return `${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-}
-function formatDateOnly(d: string | null) {
-  if (!d) return '—'
-  const [y, m, day] = d.split('-')
-  return `${day}/${m}/${y}`
 }
 function formatCpfCnpj(doc: string | null | undefined) {
   if (!doc) return '—'
@@ -57,15 +56,17 @@ interface Props {
   companyId: string
   /** Pedido de Venda sincronizado automaticamente com esta ordem (ver actions.ts) */
   pedidoVenda: { id: string; numero: number } | null
-  companyName: string
-  companyCnpj: string
+  empresa: PropostaContexto['empresa']
+  templates: ProposalTemplate[]
 }
 
-export function FichaOrdemServico({ order, etapas, contacts, funcionarios, produtos, companyId, pedidoVenda, companyName, companyCnpj }: Props) {
+export function FichaOrdemServico({ order, etapas, contacts, funcionarios, produtos, companyId, pedidoVenda, empresa, templates }: Props) {
   const router = useRouter()
   const [editOpen, setEditOpen] = useState(false)
   const [aberta, setAberta] = useState<string | null>(order.etapa)
   const [enviando, setEnviando] = useState(false)
+  const [enviandoEmail, setEnviandoEmail] = useState(false)
+  const [modeloId, setModeloId] = useState(order.proposal_template_id ?? '')
 
   const colunas = etapas.filter((e) => e.ativo || e.key === order.etapa)
 
@@ -76,98 +77,54 @@ export function FichaOrdemServico({ order, etapas, contacts, funcionarios, produ
     if (!('error' in r)) router.refresh()
   }
 
+  function contextoProposta(): PropostaContexto {
+    return {
+      empresa,
+      cliente: {
+        tipoLabel: order.cliente?.tipo === 'PJ' ? 'Razão Social' : 'Nome',
+        nome: order.cliente?.nome ?? '—',
+        documentoLabel: order.cliente?.tipo === 'PJ' ? 'CNPJ' : 'CPF',
+        documento: formatCpfCnpj(order.cliente?.cpf_cnpj),
+      },
+      itens: order.itens.map((it) => ({ descricao: it.descricao, valor: it.valor })),
+    }
+  }
+
+  function modeloEscolhido() {
+    const tpl = templates.find((t) => t.id === modeloId)
+    return { nome: tpl?.nome ?? `Proposta OS #${String(order.numero).padStart(3, '0')}`, blocos: tpl?.blocos ?? BLOCOS_PADRAO }
+  }
+
   function baixarPropostaPdf() {
     const win = window.open('', '_blank')
     if (!win) return
-
-    const numOS = `#${String(order.numero).padStart(3, '0')}`
-    const clienteNome = order.cliente?.nome ?? '—'
-    const clienteDoc = formatCpfCnpj(order.cliente?.cpf_cnpj)
-    const clienteTipo = order.cliente?.tipo === 'PJ' ? 'Razão Social' : 'Nome'
-    const clienteDocLabel = order.cliente?.tipo === 'PJ' ? 'CNPJ' : 'CPF'
-
-    const itensRows = order.itens.map((it) => `
-      <tr><td>${it.descricao}</td><td style="text-align:right">${formatBRL(it.valor)}</td></tr>`).join('')
-
-    win.document.write(`<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8">
-  <title>Proposta ${numOS}</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: Arial, sans-serif; font-size: 12px; color: #222; padding: 32px; max-width: 800px; margin: 0 auto; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; border-bottom: 2px solid #222; padding-bottom: 16px; }
-    .company-name { font-size: 16px; font-weight: 700; }
-    .company-cnpj { font-size: 11px; color: #555; margin-top: 2px; }
-    .doc-title { text-align: right; }
-    .doc-label { font-size: 11px; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-    .doc-num { font-size: 22px; font-weight: 700; color: #1a3a6b; }
-    .section { margin-bottom: 20px; }
-    .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #888; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-bottom: 10px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
-    .field-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #888; margin-bottom: 2px; }
-    .field-value { font-size: 12px; color: #222; }
-    table { width: 100%; border-collapse: collapse; }
-    th { background: #f5f5f5; text-align: left; padding: 6px 8px; font-size: 11px; font-weight: 600; border-bottom: 1px solid #ddd; }
-    td { padding: 6px 8px; border-bottom: 1px solid #eee; font-size: 12px; }
-    .total-row { font-weight: 700; font-size: 13px; border-top: 2px solid #222; }
-    .total-row td { padding-top: 8px; border-bottom: none; }
-    .assinaturas { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
-    .linha-assinatura { border-top: 1px solid #222; padding-top: 6px; text-align: center; font-size: 11px; color: #555; }
-    .footer { margin-top: 32px; padding-top: 12px; border-top: 1px solid #ddd; font-size: 10px; color: #aaa; text-align: center; }
-    @media print { body { padding: 16px; } }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      <div class="company-name">${companyName || 'Empresa'}</div>
-      ${companyCnpj ? `<div class="company-cnpj">CNPJ: ${formatCpfCnpj(companyCnpj)}</div>` : ''}
-    </div>
-    <div class="doc-title">
-      <div class="doc-label">Proposta de Serviço</div>
-      <div class="doc-num">${numOS}</div>
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="section-title">Cliente</div>
-    <div class="grid">
-      <div><div class="field-label">${clienteTipo}</div><div class="field-value">${clienteNome}</div></div>
-      <div><div class="field-label">${clienteDocLabel}</div><div class="field-value">${clienteDoc}</div></div>
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="section-title">Dados do Serviço</div>
-    <div class="grid">
-      <div><div class="field-label">Data</div><div class="field-value">${formatDateOnly(order.data)}</div></div>
-      <div><div class="field-label">Local</div><div class="field-value">${order.local ?? '—'}</div></div>
-      <div><div class="field-label">Previsão de conclusão</div><div class="field-value">${formatDateOnly(order.conclusao_esperada)}</div></div>
-      ${order.observacao ? `<div style="grid-column:1/-1"><div class="field-label">Observação</div><div class="field-value">${order.observacao}</div></div>` : ''}
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="section-title">Itens da Proposta</div>
-    <table>
-      <thead><tr><th>Descrição</th><th style="text-align:right">Valor</th></tr></thead>
-      <tbody>${itensRows}</tbody>
-      <tfoot><tr class="total-row"><td style="text-align:right">Total</td><td style="text-align:right">${formatBRL(order.valor_total)}</td></tr></tfoot>
-    </table>
-  </div>
-
-  <div class="assinaturas">
-    <div class="linha-assinatura">${clienteNome}<br>Cliente</div>
-    <div class="linha-assinatura">${companyName || 'Empresa'}<br>Prestador</div>
-  </div>
-
-  <div class="footer">Documento gerado em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
-  <script>window.onload = function() { window.print(); }</script>
-</body>
-</html>`)
+    const { nome, blocos } = modeloEscolhido()
+    win.document.write(renderPropostaHtml(nome, blocos, contextoProposta()))
     win.document.close()
+  }
+
+  function linkProposta() {
+    return `${window.location.origin}/proposta/${order.proposta_token}`
+  }
+
+  async function copiarLinkProposta() {
+    await navigator.clipboard.writeText(linkProposta())
+    toast('Link da proposta copiado.')
+  }
+
+  function enviarWhatsapp() {
+    const numero = order.cliente?.whatsapp?.replace(/\D/g, '')
+    if (!numero) return
+    const texto = encodeURIComponent(`Olá! Segue a proposta de serviço: ${linkProposta()}`)
+    window.open(`https://wa.me/55${numero}?text=${texto}`, '_blank')
+  }
+
+  async function handleEnviarEmail() {
+    setEnviandoEmail(true)
+    await toast.promise(enviarPropostaEmailAction(order.id, companyId), {
+      loading: 'Enviando e-mail…', success: 'Proposta enviada por e-mail.', error: 'Não foi possível enviar o e-mail.',
+    })
+    setEnviandoEmail(false)
   }
 
   return (
@@ -217,12 +174,27 @@ export function FichaOrdemServico({ order, etapas, contacts, funcionarios, produ
                         </div>
                       )}
                     </div>
+                    <div className="flex flex-col gap-1 max-w-xs">
+                      <label className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>Modelo de proposta</label>
+                      <select
+                        value={modeloId}
+                        onChange={(e) => setModeloId(e.target.value)}
+                        className="h-9 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]"
+                        style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)', backgroundColor: 'white' }}
+                      >
+                        <option value="">Padrão do sistema</option>
+                        {templates.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                      </select>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Button type="button" variant="secondary" disabled={order.itens.length === 0} onClick={baixarPropostaPdf}>Baixar proposta (PDF)</Button>
+                      <Button type="button" variant="secondary" disabled={order.itens.length === 0} onClick={copiarLinkProposta}>Copiar link</Button>
+                      <Button type="button" variant="secondary" disabled={order.itens.length === 0 || !order.cliente?.email} loading={enviandoEmail} onClick={handleEnviarEmail}>Enviar por e-mail</Button>
+                      <Button type="button" variant="secondary" disabled={order.itens.length === 0 || !order.cliente?.whatsapp} onClick={enviarWhatsapp}>Enviar por WhatsApp</Button>
                       {order.proposta_emitida_em ? (
-                        <Button type="button" variant="ghost" loading={enviando} onClick={() => rodar(() => emitirPropostaAction(order.id, companyId), { loading: 'Reemitindo…', success: 'Proposta reemitida.' })}>Reemitir</Button>
+                        <Button type="button" variant="ghost" loading={enviando} onClick={() => rodar(() => emitirPropostaAction(order.id, companyId, modeloId || null), { loading: 'Reemitindo…', success: 'Proposta reemitida.' })}>Reemitir</Button>
                       ) : (
-                        <Button type="button" disabled={order.itens.length === 0} loading={enviando} onClick={() => rodar(() => emitirPropostaAction(order.id, companyId), { loading: 'Emitindo…', success: 'Proposta emitida.' })}>Emitir proposta</Button>
+                        <Button type="button" disabled={order.itens.length === 0} loading={enviando} onClick={() => rodar(() => emitirPropostaAction(order.id, companyId, modeloId || null), { loading: 'Emitindo…', success: 'Proposta emitida.' })}>Emitir proposta</Button>
                       )}
                     </div>
                     {order.proposta_emitida_em && <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Emitida em {formatData(order.proposta_emitida_em)}</p>}

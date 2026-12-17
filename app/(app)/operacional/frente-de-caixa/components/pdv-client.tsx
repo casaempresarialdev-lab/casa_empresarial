@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ModalCheckout } from './modal-checkout'
 import { ModalFecharCaixa } from './modal-fechar-caixa'
+import { ModalMovimentoCaixa } from './modal-movimento-caixa'
 import type { CashSession, PdvProduct } from '../queries'
 import type { PdvSaleItem } from '../actions'
 
@@ -25,6 +26,7 @@ export function PDVClient({ companyId, cashSession, products }: Props) {
   const [carrinho, setCarrinho] = useState<PdvSaleItem[]>([])
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [fecharCaixaOpen, setFecharCaixaOpen] = useState(false)
+  const [movimento, setMovimento] = useState<'sangria' | 'suprimento' | null>(null)
 
   const produtosFiltrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
@@ -97,7 +99,11 @@ export function PDVClient({ companyId, cashSession, products }: Props) {
             Caixa aberto às {new Date(cashSession.opened_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
           </p>
         </div>
-        <Button variant="secondary" onClick={() => setFecharCaixaOpen(true)}>Fechar Caixa</Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setMovimento('suprimento')}>+ Suprimento</Button>
+          <Button variant="ghost" size="sm" onClick={() => setMovimento('sangria')}>− Sangria</Button>
+          <Button variant="secondary" onClick={() => setFecharCaixaOpen(true)}>Fechar Caixa</Button>
+        </div>
       </div>
 
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
@@ -220,6 +226,13 @@ export function PDVClient({ companyId, cashSession, products }: Props) {
         onClose={() => setFecharCaixaOpen(false)}
         cashSession={cashSession}
         onFechado={handleCaixaFechado}
+      />
+
+      <ModalMovimentoCaixa
+        open={!!movimento}
+        onClose={() => setMovimento(null)}
+        companyId={companyId}
+        tipo={movimento}
       />
     </div>
   )

@@ -13,6 +13,7 @@ import { themeCssVars } from '@/lib/theme'
 import { getCompanyBranding } from '@/lib/company-branding'
 import { getPermissoes } from '@/lib/auth/acesso'
 import { getAtalhos } from '@/lib/atalhos'
+import { getPaginasPorGrupo } from './paginas/queries'
 
 // Favicon: ícone da empresa ativa, quando configurado (sobrescreve o icons do layout raiz)
 export async function generateMetadata(): Promise<Metadata> {
@@ -66,9 +67,10 @@ export default async function AppLayout({
   const activeRole     = activeCompany?.role ?? null
   const myEmployeeId   = activeCompany?.employeeId ?? null
 
-  const [branding, acesso] = await Promise.all([
+  const [branding, acesso, paginasCustomizadas] = await Promise.all([
     getCompanyBranding(activeCompany?.id),
     activeCompany ? getPermissoes(activeCompany.id) : null,
+    activeCompany ? getPaginasPorGrupo(activeCompany.id) : undefined,
   ])
   // Atalhos do menu: mesmas regras dos lançadores da Visão geral
   const atalhos = activeCompany
@@ -102,6 +104,8 @@ export default async function AppLayout({
           permissoes={acesso?.permissoes ?? null}
           atalhos={atalhos}
           modoColaborador={(await cookies()).get('modo_colaborador')?.value === '1'}
+          paginasCustomizadas={paginasCustomizadas}
+          companyId={activeCompany?.id ?? null}
         />
         <AppShell>
           <main className="relative flex-1 p-6 pt-16 md:pt-6">

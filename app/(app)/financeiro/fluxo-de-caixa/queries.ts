@@ -88,3 +88,36 @@ export async function getAllTransactions(
   if (error) throw error
   return (data ?? []).map((row) => ({ ...row, rateios: normalizarRateios(row) })) as unknown as TransactionRow[]
 }
+
+export type PaymentRequest = {
+  id: string
+  tipo: 'pagamento' | 'recebimento'
+  descricao: string
+  valor: number
+  data_desejada: string | null
+  solicitante_nome: string
+  solicitante_contato: string | null
+  observacao: string | null
+  created_at: string
+}
+
+export async function getPaymentRequests(companyId: string, tipo: 'pagamento' | 'recebimento'): Promise<PaymentRequest[]> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from('payment_requests')
+    .select('id, tipo, descricao, valor, data_desejada, solicitante_nome, solicitante_contato, observacao, created_at')
+    .eq('company_id', companyId)
+    .eq('tipo', tipo)
+    .eq('status', 'pendente')
+    .order('created_at', { ascending: true })
+
+  if (error) throw error
+  return (data ?? []) as PaymentRequest[]
+}
+
+export async function getSolicitacaoToken(companyId: string): Promise<string | null> {
+  const admin = createAdminClient()
+  const { data, error } = await admin.from('companies').select('solicitacao_token').eq('id', companyId).single()
+  if (error) throw error
+  return data?.solicitacao_token ?? null
+}

@@ -130,7 +130,7 @@ async function insertRateios(admin: ReturnType<typeof createAdminClient>, compan
   return error
 }
 
-export async function createTransactionAction(companyId: string, formData: FormData) {
+export async function createTransactionAction(companyId: string, formData: FormData, requestId?: string) {
   const negado = await semAcesso('financeiro.fluxo-de-caixa', companyId)
   if (negado) return negado
 
@@ -152,6 +152,7 @@ export async function createTransactionAction(companyId: string, formData: FormD
   const recorrenciaFim = (formData.get('recorrencia_fim') as string) || null
 
   const admin = createAdminClient()
+  let transactionIdCriado: string
 
   if (!recorrente || !recorrenciaTipo) {
     // Lançamento único
@@ -164,6 +165,7 @@ export async function createTransactionAction(companyId: string, formData: FormD
 
     const rateioErr = await insertRateios(admin, companyId, [tx.id], rateios)
     if (rateioErr) return { error: rateioErr.message }
+    transactionIdCriado = tx.id
   } else {
     // Gera série de recorrência
     let options: { count?: number; endDate?: string; infinite?: boolean } = {}
@@ -228,9 +230,39 @@ export async function createTransactionAction(companyId: string, formData: FormD
     // Mesmo rateio escolhido se repete em todas as parcelas da série
     const rateioErr = await insertRateios(admin, companyId, idsDaSerie, rateios)
     if (rateioErr) return { error: rateioErr.message }
+    transactionIdCriado = parent.id
+  }
+
+  if (requestId) {
+    await admin.from('payment_requests').update({
+      status: 'aprovado',
+      transaction_id: transactionIdCriado,
+      reviewed_at: new Date().toISOString(),
+      reviewed_by: user.id,
+    }).eq('id', requestId).eq('company_id', companyId)
   }
 
   revalidatePath('/financeiro/fluxo-de-caixa')
+  revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
+  revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')
+  return { success: true }
+}
+
+export async function rejeitarSolicitacaoAction(requestId: string) {
+  const negado = await semAcesso('financeiro.fluxo-de-caixa')
+  if (negado) return negado
+
+  const user = await getAuthUser()
+  if (!user) return { error: 'Não autenticado' }
+
+  const admin = createAdminClient()
+  const { error } = await admin.from('payment_requests').update({
+    status: 'rejeitado',
+    reviewed_at: new Date().toISOString(),
+    reviewed_by: user.id,
+  }).eq('id', requestId).eq('status', 'pendente')
+
+  if (error) return { error: error.message }
   revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
   revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')
   return { success: true }

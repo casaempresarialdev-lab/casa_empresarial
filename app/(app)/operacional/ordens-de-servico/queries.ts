@@ -31,13 +31,15 @@ export type ServiceOrder = {
   agendamento_em: string | null
   proposta_emitida_em: string | null
   execucao_concluida_em: string | null
+  proposal_template_id: string | null
+  proposta_token: string | null
   itens: OrdemServicoItem[]
   valor_total: number
   forma_pagamento: string | null
   observacao: string | null
   created_at: string
   updated_at: string
-  cliente?: { nome: string; cpf_cnpj: string | null; tipo: string } | null
+  cliente?: { nome: string; cpf_cnpj: string | null; tipo: string; email: string | null; whatsapp: string | null } | null
   funcionario?: { nome: string } | null
   materiais?: ServiceOrderMaterial[]
 }
@@ -53,7 +55,7 @@ export function etapaResolvida(order: ServiceOrder, etapaKey: string): boolean {
   }
 }
 
-const SELECT_COM_RELACOES = '*, cliente:contacts(nome, cpf_cnpj, tipo), funcionario:employees(nome), materiais:service_order_materiais(id, product_id, quantidade, produto:products(nome, unidade_medida))'
+const SELECT_COM_RELACOES = '*, cliente:contacts(nome, cpf_cnpj, tipo, email, whatsapp), funcionario:employees(nome), materiais:service_order_materiais(id, product_id, quantidade, produto:products(nome, unidade_medida))'
 
 export async function getServiceOrders(companyId: string): Promise<ServiceOrder[]> {
   const admin = createAdminClient()

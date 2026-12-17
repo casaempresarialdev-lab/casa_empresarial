@@ -8,6 +8,7 @@ import { eventoSchema, mesmaRegra, SEM_REPETICAO, type EventoData, type Regra } 
 import { criarOcorrencias, datasDaRegra, diaAnterior, diaNoFuso, horizonte } from '@/lib/calendario-series'
 import { enviarAvisosEventos, enviarConviteEvento, enviarAgendaCompartilhada } from '@/lib/eventos-email'
 import { findUserIdByEmail } from '@/lib/invitations'
+import { avancarLeadPorReuniao, reverterLeadSemReuniao } from '@/lib/crm/avancar'
 import {
   EVENTO_COLS, horaAviso, normalizarEvento, getAvisosCalendario, getProximoAvisoConvite,
   type Evento, type Pessoa, type AvisoCalendario, type StatusConvite,
@@ -162,7 +163,8 @@ async function encerrarSerieAntes(admin: Admin, userId: string, serieId: string,
   await admin.from('reminders').update({ recorrencia_ate: ultimoDia }).eq('serie_id', serieId).lt('data_hora', dataHora)
 }
 
-export async function criarEventoAction(data: unknown) {
+/** `leadId`: reunião agendada a partir do CRM — linka o evento ao lead e avança a etapa dele */
+export async function criarEventoAction(data: unknown, leadId?: string) {
   const user = await getAuthUser()
   if (!user) return { error: 'Não autenticado' }
   const parsed = eventoSchema.safeParse(data)
@@ -175,10 +177,11 @@ export async function criarEventoAction(data: unknown) {
 
   const { data: criado, error } = await admin
     .from('reminders')
-    .insert({ profile_id: user.id, ...campos(d), data_hora: new Date(d.data_hora).toISOString() })
+    .insert({ profile_id: user.id, ...campos(d), data_hora: new Date(d.data_hora).toISOString(), crm_lead_id: leadId ?? null })
     .select('*')
     .single()
   if (error || !criado) return { error: error?.message ?? 'Não foi possível salvar o evento.' }
+  if (leadId) await avancarLeadPorReuniao(admin, leadId)
 
   if (convidados.lista!.length) {
     const { error: errP } = await admin.from('reminder_participants').insert(convidados.lista!.map((c) => ({ reminder_id: criado.id, profile_id: c.id, email: c.email })))
@@ -338,6 +341,7 @@ export async function excluirEventoAction(id: string, escopo: Escopo = 'este') {
   }
   const { error } = await admin.from('reminders').delete().in('id', alvos.alvo.map((a) => a.id)).eq('profile_id', user.id)
   if (error) return { error: error.message }
+  if (alvos.atual.crm_lead_id) await reverterLeadSemReuniao(admin, alvos.atual.crm_lead_id)
   revalidatePath('/dashboard')
   return { success: true, excluidos: alvos.alvo.length }
 }

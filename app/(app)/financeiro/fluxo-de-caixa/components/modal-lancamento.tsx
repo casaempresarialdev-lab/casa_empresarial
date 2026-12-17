@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/modal'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { createTransactionAction, updateTransactionAction } from '../actions'
-import type { TransactionRow } from '../queries'
+import type { TransactionRow, PaymentRequest } from '../queries'
 import type { Category } from '../../categorias/queries'
 import type { Contact } from '../../../operacional/contatos/queries'
 import type { BankAccount, CreditCard } from '../../contas-cartoes/queries'
@@ -29,6 +29,8 @@ interface Props {
   companyId: string
   transaction: TransactionRow | null
   defaultTipo?: 'recebimento' | 'pagamento'
+  /** Solicitação pública sendo revisada e aprovada — pré-preenche o lançamento, mas tudo fica editável */
+  rascunho?: PaymentRequest | null
   categories: Category[]
   contacts: Contact[]
   bankAccounts: BankAccount[]
@@ -37,7 +39,7 @@ interface Props {
 }
 
 export function ModalLancamento({
-  open, onClose, companyId, transaction, defaultTipo = 'recebimento',
+  open, onClose, companyId, transaction, defaultTipo = 'recebimento', rascunho = null,
   categories, contacts, bankAccounts, creditCards, costCenters,
 }: Props) {
   const router = useRouter()
@@ -68,11 +70,11 @@ export function ModalLancamento({
 
   useEffect(() => {
     if (open) {
-      setTipo((transaction?.tipo as 'recebimento' | 'pagamento') ?? defaultTipo)
-      setDescricao(transaction?.descricao ?? '')
-      setValor(transaction ? formatMoney(transaction.valor) : '')
+      setTipo((transaction?.tipo as 'recebimento' | 'pagamento') ?? rascunho?.tipo ?? defaultTipo)
+      setDescricao(transaction?.descricao ?? rascunho?.descricao ?? '')
+      setValor(transaction ? formatMoney(transaction.valor) : rascunho ? formatMoney(rascunho.valor) : '')
       setDataComp(transaction?.data_competencia ?? '')
-      setDataVenc(transaction?.data_vencimento ?? '')
+      setDataVenc(transaction?.data_vencimento ?? rascunho?.data_desejada ?? '')
       setStatus(transaction?.status ?? 'pendente')
       setDataPag(transaction?.data_pagamento ?? '')
       setCategoriaId(transaction?.categoria_id ?? '')
@@ -80,7 +82,9 @@ export function ModalLancamento({
       setCardId(transaction?.card_id ?? '')
       setRateios((transaction?.rateios ?? []).map((r) => ({ cost_center_id: r.cost_center_id, percentual: String(r.percentual) })))
       setContactId(transaction?.contact_id ?? '')
-      setDetalhes(transaction?.detalhes ?? '')
+      setDetalhes(transaction?.detalhes ?? (rascunho
+        ? `Solicitado por ${rascunho.solicitante_nome}${rascunho.solicitante_contato ? ` (${rascunho.solicitante_contato})` : ''}${rascunho.observacao ? ` — ${rascunho.observacao}` : ''}`
+        : ''))
       setRecorrente(transaction?.recorrente ?? false)
       setRecorrenciaTipo(transaction?.recorrencia_tipo ?? 'mensal')
       setFimTipo('infinito')
@@ -88,7 +92,7 @@ export function ModalLancamento({
       setRecorrenciaFim('')
       setError('')
     }
-  }, [open, transaction, defaultTipo])
+  }, [open, transaction, rascunho, defaultTipo])
 
   function formatMoney(v: number) {
     return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -152,7 +156,7 @@ export function ModalLancamento({
 
     const result = isEdit
       ? await updateTransactionAction(transaction.id, fd)
-      : await createTransactionAction(companyId, fd)
+      : await createTransactionAction(companyId, fd, rascunho?.id)
 
     setLoading(false)
     if ('error' in result) { setError(result.error ?? 'Erro'); return }
@@ -164,7 +168,7 @@ export function ModalLancamento({
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? 'Editar lançamento' : 'Novo lançamento'}
+      title={isEdit ? 'Editar lançamento' : rascunho ? 'Revisar solicitação' : 'Novo lançamento'}
       className="sm:max-w-xl"
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">

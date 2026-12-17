@@ -29,6 +29,10 @@ interface Props {
   dataInicial?: Date
   /** Hora já escolhida (duplo clique num horário da visão semanal) */
   horaInicial?: number | null
+  /** Título já sugerido (ex.: "Reunião com Fulano", vindo do CRM) — só em evento novo */
+  tituloSugerido?: string
+  /** Lead do CRM a vincular (só em evento novo): agendar avança a etapa dele automaticamente */
+  leadId?: string
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -61,7 +65,7 @@ function regraDoForm(d: CamposRepeticao, b: DataBase): Regra {
   }
 }
 
-function valoresIniciais(l: Evento | null, dataInicial?: Date, horaInicial?: number | null): EventoFormData {
+function valoresIniciais(l: Evento | null, dataInicial?: Date, horaInicial?: number | null, tituloSugerido?: string): EventoFormData {
   if (l) {
     const d = new Date(l.data_hora)
     const data = paraData(d)
@@ -84,7 +88,7 @@ function valoresIniciais(l: Evento | null, dataInicial?: Date, horaInicial?: num
   const d = dataInicial ? new Date(dataInicial) : new Date()
   d.setHours(horaInicial ?? agora.getHours() + 1, 0, 0, 0)
   return {
-    titulo: '', descricao: '', data: paraData(d), hora: paraHora(d), hora_fim: horaFimDe(paraHora(d), 60),
+    titulo: tituloSugerido ?? '', descricao: '', data: paraData(d), hora: paraHora(d), hora_fim: horaFimDe(paraHora(d), 60),
     notificar: true, antecedencia_min: 15, notificar_email: false,
     local: '', link_reuniao: '',
     repeticao: 'nenhuma', intervalo: 1, unidade: 'semanal', dias_semana: [d.getDay()],
@@ -101,7 +105,7 @@ function pedirPermissaoNavegador() {
 
 type Convidado = Pessoa & { status?: StatusConvite }
 
-export function ModalEvento({ open, onClose, evento, dataInicial, horaInicial }: Props) {
+export function ModalEvento({ open, onClose, evento, dataInicial, horaInicial, tituloSugerido, leadId }: Props) {
   const router = useRouter()
   const isEditing = !!evento
   const naSerie = !!evento?.serie_id
@@ -109,14 +113,14 @@ export function ModalEvento({ open, onClose, evento, dataInicial, horaInicial }:
   const [escopo, setEscopo] = useState<Escopo>('este')
 
   const { register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } =
-    useForm<EventoFormData>({ resolver: zodResolver(eventoFormSchema), defaultValues: valoresIniciais(evento, dataInicial, horaInicial) })
+    useForm<EventoFormData>({ resolver: zodResolver(eventoFormSchema), defaultValues: valoresIniciais(evento, dataInicial, horaInicial, tituloSugerido) })
 
   useEffect(() => {
     if (!open) return
-    reset(valoresIniciais(evento, dataInicial, horaInicial))
+    reset(valoresIniciais(evento, dataInicial, horaInicial, tituloSugerido))
     setConvidados(evento?.participantes ?? [])
     setEscopo('este')
-  }, [open, evento, dataInicial, horaInicial, reset])
+  }, [open, evento, dataInicial, horaInicial, tituloSugerido, reset])
 
   const notificar = watch('notificar')
   const data = watch('data')
@@ -182,7 +186,7 @@ export function ModalEvento({ open, onClose, evento, dataInicial, horaInicial }:
       convidados: convidados.map((c) => c.email),
     }
     type Resultado = { error?: string; success?: boolean; ocorrencias?: number; atualizados?: number; mudouRegra?: boolean; convites?: { enviados: number; falhas: number } }
-    const acao: Promise<Resultado> = isEditing ? atualizarEventoAction(evento!.id, payload, escopo) : criarEventoAction(payload)
+    const acao: Promise<Resultado> = isEditing ? atualizarEventoAction(evento!.id, payload, escopo) : criarEventoAction(payload, leadId)
     const r = await toast.promise(acao, {
       loading: 'Salvando evento…',
       success: (res) => {
@@ -217,6 +221,11 @@ export function ModalEvento({ open, onClose, evento, dataInicial, horaInicial }:
   return (
     <Modal open={open} onClose={onClose} title={isEditing ? 'Editar evento' : 'Novo evento'} className="sm:max-w-2xl">
       <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
+        {leadId && !isEditing && (
+          <p className="text-xs rounded-lg px-3 py-2" style={{ backgroundColor: 'var(--color-brand-light)', color: 'var(--color-brand)' }}>
+            Vinculada ao lead do CRM — ao salvar, a etapa dele avança para &quot;Reunião marcada&quot;.
+          </p>
+        )}
         <Input label="Título *" placeholder="Ex.: Pagar o aluguel, Reunião com o contador" autoFocus error={errors.titulo?.message} {...register('titulo')} />
 
         {/* Quando: data, início e término (a duração é calculada) */}

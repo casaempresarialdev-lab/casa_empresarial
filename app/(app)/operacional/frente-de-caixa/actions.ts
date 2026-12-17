@@ -90,6 +90,11 @@ export async function fetchCashSessionSummaryAction(): Promise<CashSessionSummar
   return getCashSessionSummary(payload.cashSessionId)
 }
 
+/**
+ * Fecha o caixa. A diferença entre o dinheiro contado e o esperado (abertura + vendas em
+ * dinheiro + suprimentos - sangrias) vira lançamento automático no financeiro: quebra
+ * (faltou) é um pagamento, sobra (passou) é um recebimento. Sem diferença, nenhum lançamento.
+ */
 export async function closeCashSessionAction(saldoFechamento: number, observacao: string) {
   const negado = await semAcesso('operacional.frente-de-caixa')
   if (negado) return negado
@@ -105,6 +110,32 @@ export async function closeCashSessionAction(saldoFechamento: number, observacao
   try { payload = JSON.parse(raw) } catch { return { error: 'Sessão de caixa inválida.' } }
 
   const admin = createAdminClient()
+  const { data: session } = await admin.from('cash_sessions').select('*').eq('id', payload.cashSessionId).maybeSingle()
+  if (!session) return { error: 'Caixa não encontrado.' }
+
+  const summary = await getCashSessionSummary(payload.cashSessionId)
+  const esperado = session.saldo_abertura + (summary.totalPorFormaPagamento['dinheiro'] ?? 0) + summary.totalSuprimentos - summary.totalSangrias
+  const diferenca = parseFloat((saldoFechamento - esperado).toFixed(2))
+
+  let transactionId: string | null = null
+  if (diferenca !== 0) {
+    const { data: lancamento } = await admin
+      .from('transactions')
+      .insert({
+        company_id: session.company_id,
+        tipo: diferenca < 0 ? 'pagamento' : 'recebimento',
+        descricao: diferenca < 0 ? 'Quebra de caixa' : 'Sobra de caixa',
+        valor: Math.abs(diferenca),
+        data_competencia: new Date().toISOString().slice(0, 10),
+        status: 'pago',
+        data_pagamento: new Date().toISOString().slice(0, 10),
+        recorrente: false,
+      })
+      .select('id')
+      .single()
+    transactionId = lancamento?.id ?? null
+  }
+
   const { error } = await admin
     .from('cash_sessions')
     .update({
@@ -112,6 +143,8 @@ export async function closeCashSessionAction(saldoFechamento: number, observacao
       saldo_fechamento: saldoFechamento,
       status: 'fechada',
       observacao: observacao || null,
+      diferenca,
+      transaction_id: transactionId,
     })
     .eq('id', payload.cashSessionId)
 
@@ -123,6 +156,44 @@ export async function closeCashSessionAction(saldoFechamento: number, observacao
     path: '/operacional/frente-de-caixa',
     maxAge: 0,
   })
+
+  revalidatePath('/operacional/frente-de-caixa')
+  revalidatePath('/operacional/caixa-historico')
+  revalidatePath('/financeiro/fluxo-de-caixa')
+  return { success: true, diferenca }
+}
+
+/** Sangria (retirada) ou suprimento (reforço) durante o caixa aberto */
+export async function registrarMovimentoCaixaAction(companyId: string, tipo: 'sangria' | 'suprimento', formData: FormData) {
+  const negado = await semAcesso('operacional.frente-de-caixa', companyId)
+  if (negado) return negado
+
+  const user = await getAuthUser()
+  if (!user) return { error: 'Não autenticado' }
+
+  const cookieStore = await cookies()
+  const raw = cookieStore.get(PDV_COOKIE)?.value
+  if (!raw) return { error: 'Nenhum caixa aberto.' }
+
+  let payload: PdvSessionCookie
+  try { payload = JSON.parse(raw) } catch { return { error: 'Sessão de caixa inválida.' } }
+
+  const valorRaw = formData.get('valor') as string
+  const valor = valorRaw ? parseFloat(valorRaw.replace(',', '.')) || 0 : 0
+  if (valor <= 0) return { error: 'Informe um valor maior que zero.' }
+  const motivo = (formData.get('motivo') as string)?.trim()
+  if (!motivo) return { error: 'Informe o motivo.' }
+
+  const admin = createAdminClient()
+  const { error } = await admin.from('cash_movements').insert({
+    cash_session_id: payload.cashSessionId,
+    company_id: companyId,
+    tipo,
+    valor,
+    motivo,
+    created_by: user.id,
+  })
+  if (error) return { error: error.message }
 
   revalidatePath('/operacional/frente-de-caixa')
   return { success: true }

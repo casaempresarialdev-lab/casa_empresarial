@@ -4,6 +4,8 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 import { getContacts, getEtapasOrdensServico, getFuncionarios, getProdutosServicos, getServiceOrder } from '../queries'
 import { getSaleOrderByServiceOrderId } from '../../pedidos-venda/queries'
+import { getProposalTemplates } from '../../propostas/queries'
+import { enderecoEmpresa } from '@/lib/propostas/types'
 import { FichaOrdemServico } from './components/ficha-ordem-servico'
 
 export const dynamic = 'force-dynamic'
@@ -21,26 +23,31 @@ export default async function FichaOrdemServicoPage({ params }: { params: Promis
   if (!companyId) redirect('/empresa')
 
   const admin = createAdminClient()
-  const [order, etapas, contacts, funcionarios, produtos, companyRes] = await Promise.all([
+  const [order, etapas, contacts, funcionarios, produtos, companyRes, templates] = await Promise.all([
     getServiceOrder(id, companyId),
     getEtapasOrdensServico(companyId),
     getContacts(companyId),
     getFuncionarios(companyId),
     getProdutosServicos(companyId),
-    admin.from('companies').select('nome_fantasia, razao_social, cnpj').eq('id', companyId).single(),
+    admin.from('companies').select('nome_fantasia, razao_social, cnpj, logo_url, logradouro, numero, bairro, cidade, uf').eq('id', companyId).single(),
+    getProposalTemplates(companyId),
   ])
   if (!order) notFound()
   const pedidoVenda = await getSaleOrderByServiceOrderId(order.id)
 
   const company = companyRes.data
-  const companyName = company?.nome_fantasia || company?.razao_social || ''
-  const companyCnpj = company?.cnpj || ''
+  const empresa = {
+    nome: company?.nome_fantasia || company?.razao_social || '',
+    cnpj: company?.cnpj ?? '',
+    logo_url: company?.logo_url ?? null,
+    endereco: enderecoEmpresa(company ?? null),
+  }
 
   return (
     <div className="w-full">
       <FichaOrdemServico
         order={order} etapas={etapas} contacts={contacts} funcionarios={funcionarios} produtos={produtos} companyId={companyId}
-        pedidoVenda={pedidoVenda} companyName={companyName} companyCnpj={companyCnpj}
+        pedidoVenda={pedidoVenda} empresa={empresa} templates={templates}
       />
     </div>
   )

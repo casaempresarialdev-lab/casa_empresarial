@@ -11,8 +11,9 @@ import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import { Modal } from '@/components/ui/modal'
 import { toast } from '@/lib/toast'
-import { deleteTransactionAction, markAsPaidAction, markAsPendingAction } from '../actions'
-import type { TransactionRow } from '../queries'
+import { Icon } from '@/components/ui/icon'
+import { deleteTransactionAction, markAsPaidAction, markAsPendingAction, rejeitarSolicitacaoAction } from '../actions'
+import type { TransactionRow, PaymentRequest } from '../queries'
 import type { Category } from '../../categorias/queries'
 import type { Contact } from '../../../operacional/contatos/queries'
 import type { BankAccount, CreditCard } from '../../contas-cartoes/queries'
@@ -68,16 +69,24 @@ interface Props {
   bankAccounts: BankAccount[]
   creditCards: CreditCard[]
   costCenters: CostCenter[]
+  solicitacoes: PaymentRequest[]
+  solicitacaoToken: string | null
+}
+
+function formatDateTime(d: string) {
+  return new Date(d).toLocaleDateString('pt-BR')
 }
 
 // Todos os lançamentos de um tipo (recebimento ou pagamento), sem filtro de período — o histórico completo
-export function LancamentosClient({ transactions, tipo, companyId, categories, contacts, bankAccounts, creditCards, costCenters }: Props) {
+export function LancamentosClient({ transactions, tipo, companyId, categories, contacts, bankAccounts, creditCards, costCenters, solicitacoes, solicitacaoToken }: Props) {
   const router = useRouter()
   const isRec = tipo === 'recebimento'
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<TransactionRow | null>(null)
+  const [revisando, setRevisando] = useState<PaymentRequest | null>(null)
   const [actionId, setActionId] = useState<string | null>(null)
+  const [rejeitandoId, setRejeitandoId] = useState<string | null>(null)
   const [excluirSerie, setExcluirSerie] = useState<TransactionRow | null>(null)
   const [excluirUnico, setExcluirUnico] = useState<TransactionRow | null>(null)
   const [busca, setBusca] = useState('')
@@ -132,6 +141,21 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
     if (!('error' in r)) router.refresh()
   }
 
+  async function copiarLinkSolicitacao() {
+    if (!solicitacaoToken) return
+    await navigator.clipboard.writeText(`${window.location.origin}/solicitacao/${solicitacaoToken}`)
+    toast('Link de solicitação copiado.')
+  }
+
+  async function handleRejeitar(id: string) {
+    setRejeitandoId(id)
+    const r = await toast.promise(rejeitarSolicitacaoAction(id), {
+      loading: 'Rejeitando…', success: 'Solicitação rejeitada.', error: 'Não foi possível rejeitar a solicitação.',
+    })
+    setRejeitandoId(null)
+    if (!('error' in r)) router.refresh()
+  }
+
   async function handleTogglePaid(tx: TransactionRow) {
     setActionId(tx.id)
     const acao = tx.status === 'pendente' ? markAsPaidAction(tx.id) : markAsPendingAction(tx.id)
@@ -148,7 +172,15 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>{isRec ? 'Recebimentos' : 'Pagamentos'}</h1>
-        <Breadcrumb />
+        <div className="flex items-center gap-3">
+          {solicitacaoToken && (
+            <Button type="button" variant="secondary" size="sm" onClick={copiarLinkSolicitacao}>
+              <Icon name="share" size={14} />
+              Copiar link de solicitação
+            </Button>
+          )}
+          <Breadcrumb />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
@@ -156,6 +188,33 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
         <SummaryCard icon="check" title={isRec ? 'Recebido' : 'Pago'} value={formatCurrency(feito)} caption="já quitado" delay={60} />
         <SummaryCard icon="alarm" title="Pendente" value={formatCurrency(pendente)} caption="ainda em aberto" accent={pendente > 0 ? 'yellow' : undefined} delay={120} />
       </div>
+
+      {solicitacoes.length > 0 && (
+        <div className="app-card p-5 flex flex-col gap-3 mb-6">
+          <h2 className="text-sm font-bold uppercase tracking-wide" style={{ color: 'var(--color-text-secondary)', letterSpacing: '0.05em' }}>
+            Aguardando aprovação ({solicitacoes.length})
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {solicitacoes.map((s) => {
+              const busy = rejeitandoId === s.id
+              return (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl" style={{ backgroundColor: '#FEF3C7' }}>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>{s.descricao}</p>
+                    <p className="text-xs" style={{ color: '#92610A' }}>
+                      {formatCurrency(s.valor)} · {s.solicitante_nome}{s.solicitante_contato ? ` (${s.solicitante_contato})` : ''} · {formatDateTime(s.created_at)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => handleRejeitar(s.id)}>Rejeitar</Button>
+                    <Button type="button" size="sm" disabled={busy} onClick={() => { setEditing(null); setRevisando(s); setModalOpen(true) }}>Revisar e aprovar</Button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
 
       <div className="app-card p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -214,8 +273,8 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
       </div>
 
       <ModalLancamento
-        open={modalOpen} onClose={() => setModalOpen(false)}
-        companyId={companyId} transaction={editing} defaultTipo={tipo}
+        open={modalOpen} onClose={() => { setModalOpen(false); setRevisando(null) }}
+        companyId={companyId} transaction={editing} defaultTipo={tipo} rascunho={revisando}
         categories={categories} contacts={contacts}
         bankAccounts={bankAccounts} creditCards={creditCards} costCenters={costCenters}
       />

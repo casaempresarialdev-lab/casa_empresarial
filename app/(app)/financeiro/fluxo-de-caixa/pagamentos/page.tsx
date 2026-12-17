@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getAllTransactions } from '../queries'
+import { getAllTransactions, getPaymentRequests, getSolicitacaoToken } from '../queries'
 import { getCategories } from '../../categorias/queries'
 import { getContacts } from '../../../operacional/contatos/queries'
 import { getBankAccounts, getCreditCards } from '../../contas-cartoes/queries'
@@ -22,13 +22,15 @@ export default async function PagamentosPage() {
   const companyId = cookieStore.get('active_company_id')?.value
   if (!companyId) redirect('/empresa')
 
-  const [transactions, categories, contacts, bankAccounts, creditCards, costCenters] = await Promise.all([
+  const [transactions, categories, contacts, bankAccounts, creditCards, costCenters, solicitacoes, solicitacaoToken] = await Promise.all([
     getAllTransactions(companyId, 'pagamento'),
     getCategories(companyId),
     getContacts(companyId),
     getBankAccounts(companyId),
     getCreditCards(companyId),
     getCostCenters(companyId),
+    getPaymentRequests(companyId, 'pagamento'),
+    getSolicitacaoToken(companyId),
   ])
 
   return (
@@ -42,6 +44,8 @@ export default async function PagamentosPage() {
         bankAccounts={bankAccounts}
         creditCards={creditCards}
         costCenters={costCenters}
+        solicitacoes={solicitacoes}
+        solicitacaoToken={solicitacaoToken}
       />
     </div>
   )

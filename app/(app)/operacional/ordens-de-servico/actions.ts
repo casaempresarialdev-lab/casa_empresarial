@@ -7,6 +7,8 @@ import { getEtapasOrdensServico, getServiceOrder } from './queries'
 import { indiceEtapa, isPersonalizada, primeiraEtapa, proximaEtapa, ETAPA_AGENDAR, ETAPA_EXECUCAO, ETAPA_FINAL, type Etapa } from './etapas'
 import { semAcesso } from '@/lib/auth/acesso'
 import type { PedidoVendaItem } from '../pedidos-venda/queries'
+import { sendEmail, motivoNaoEnviado } from '@/lib/email'
+import { getEmailBranding, layoutEmail, escapeHtml } from '@/lib/email-template'
 
 async function getAuthUser() {
   const supabase = await createClient()
@@ -203,7 +205,7 @@ export async function moverEtapaAction(orderId: string, companyId: string, novaE
 }
 
 /** Etapa "Proposta" resolvida: emite (ou reemite) e segue para a próxima etapa ativa */
-export async function emitirPropostaAction(orderId: string, companyId: string) {
+export async function emitirPropostaAction(orderId: string, companyId: string, proposalTemplateId?: string | null) {
   const negado = await semAcesso('operacional.ordens-de-servico', companyId)
   if (negado) return negado
 
@@ -211,13 +213,51 @@ export async function emitirPropostaAction(orderId: string, companyId: string) {
   if (!order) return { error: 'Ordem não encontrada.' }
 
   const admin = createAdminClient()
-  const { error } = await admin.from('service_orders').update({ proposta_emitida_em: new Date().toISOString() }).eq('id', orderId)
+  const { error } = await admin.from('service_orders')
+    .update({ proposta_emitida_em: new Date().toISOString(), proposal_template_id: proposalTemplateId ?? null })
+    .eq('id', orderId)
   if (error) return { error: error.message }
 
   const etapas = await getEtapasOrdensServico(companyId)
   const r = await aplicarEtapa(admin, order, proximaEtapa(etapas, order.etapa))
   revalidatePath(`/operacional/ordens-de-servico/${orderId}`)
   return r
+}
+
+/** Envia o link público da proposta (modelo escolhido ou padrão) por e-mail para o cliente */
+export async function enviarPropostaEmailAction(orderId: string, companyId: string) {
+  const negado = await semAcesso('operacional.ordens-de-servico', companyId)
+  if (negado) return negado
+
+  const order = await getServiceOrder(orderId, companyId)
+  if (!order) return { error: 'Ordem não encontrada.' }
+  if (!order.proposta_token) return { error: 'Link da proposta indisponível.' }
+  const emailCliente = order.cliente?.email
+  if (!emailCliente) return { error: 'O cliente não tem e-mail cadastrado.' }
+
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+  const link = `${baseUrl}/proposta/${order.proposta_token}`
+  const numOS = `#${String(order.numero).padStart(3, '0')}`
+  const nomeCliente = order.cliente?.nome ?? ''
+
+  const branding = await getEmailBranding(companyId)
+  const r = await sendEmail({
+    to: emailCliente,
+    subject: `Proposta de serviço ${numOS}`,
+    text: `Olá, ${nomeCliente}.\n\nSegue a proposta de serviço ${numOS}: ${link}`,
+    html: layoutEmail({
+      branding,
+      previa: `Proposta de serviço ${numOS}`,
+      titulo: `Proposta de serviço ${numOS}`,
+      blocos: [
+        { tipo: 'texto', html: `Olá, ${escapeHtml(nomeCliente)}.` },
+        { tipo: 'texto', html: 'Segue a proposta de serviço para sua avaliação.' },
+        { tipo: 'botao', texto: 'Ver proposta', url: link },
+      ],
+    }),
+  })
+  if (r.status !== 'enviado') return { error: motivoNaoEnviado(r) }
+  return { success: true }
 }
 
 /** Etapa "Aprovação do cliente": autorizada segue para a próxima; recusada só grava a decisão */

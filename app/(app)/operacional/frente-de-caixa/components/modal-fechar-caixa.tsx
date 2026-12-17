@@ -46,6 +46,7 @@ export function ModalFecharCaixa({ open, onClose, cashSession, onFechado }: Prop
 
   const saldoInformado = parseFloat(saldoFechamento.replace(',', '.')) || 0
   const esperadoDinheiro = cashSession.saldo_abertura + (summary?.totalPorFormaPagamento['dinheiro'] ?? 0)
+    + (summary?.totalSuprimentos ?? 0) - (summary?.totalSangrias ?? 0)
   const diferenca = saldoFechamento ? parseFloat((saldoInformado - esperadoDinheiro).toFixed(2)) : 0
 
   async function handleConfirmar() {
@@ -76,6 +77,20 @@ export function ModalFecharCaixa({ open, onClose, cashSession, onFechado }: Prop
               <span>Total vendido ({summary.qtdVendas} {summary.qtdVendas === 1 ? 'venda' : 'vendas'})</span>
               <span>{formatBRL(summary.totalGeral)}</span>
             </div>
+            {summary.totalSuprimentos > 0 && (
+              <div className="flex justify-between text-sm" style={{ color: '#1E8449' }}>
+                <span>Suprimentos</span><span>+ {formatBRL(summary.totalSuprimentos)}</span>
+              </div>
+            )}
+            {summary.totalSangrias > 0 && (
+              <div className="flex justify-between text-sm" style={{ color: '#C0392B' }}>
+                <span>Sangrias</span><span>− {formatBRL(summary.totalSangrias)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-sm font-semibold pt-1.5 border-t" style={{ borderColor: 'white', color: 'var(--color-text-primary)' }}>
+              <span>Dinheiro esperado em caixa</span>
+              <span>{formatBRL(esperadoDinheiro)}</span>
+            </div>
           </div>
         )}
 
@@ -89,8 +104,8 @@ export function ModalFecharCaixa({ open, onClose, cashSession, onFechado }: Prop
               {diferenca === 0
                 ? 'Confere com o esperado.'
                 : diferenca > 0
-                  ? `Sobra de ${formatBRL(diferenca)} em relação ao esperado (${formatBRL(esperadoDinheiro)}).`
-                  : `Falta de ${formatBRL(Math.abs(diferenca))} em relação ao esperado (${formatBRL(esperadoDinheiro)}).`}
+                  ? `Sobra de ${formatBRL(diferenca)} em relação ao esperado (${formatBRL(esperadoDinheiro)}). Vira um recebimento automático no Fluxo de Caixa.`
+                  : `Falta de ${formatBRL(Math.abs(diferenca))} em relação ao esperado (${formatBRL(esperadoDinheiro)}). Vira um pagamento automático no Fluxo de Caixa.`}
             </p>
           )}
         </div>

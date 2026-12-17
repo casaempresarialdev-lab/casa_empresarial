@@ -26,6 +26,7 @@ const ROUTE_LABELS: Record<string, string> = {
   'fluxo-de-caixa': 'Fluxo de Caixa',
   pagamentos: 'Pagamentos',
   faturas: 'Faturas',
+  dfc: 'DFC',
   operacional: 'Operacional',
   produtos: 'Produtos e Serviços',
   estoque: 'Estoque',
@@ -35,7 +36,10 @@ const ROUTE_LABELS: Record<string, string> = {
   precificacao: 'Precificação',
   assinaturas: 'Assinaturas',
   'ordens-de-servico': 'Ordens de Serviço',
+  comissoes: 'Comissões',
+  propostas: 'Proposta',
   'frente-de-caixa': 'Frente de Caixa',
+  'caixa-historico': 'Histórico de Caixa',
   pessoas: 'Pessoas',
   funcionarios: 'Equipe',
   organograma: 'Organograma',
@@ -50,6 +54,7 @@ const ROUTE_LABELS: Record<string, string> = {
   prestadores: 'Prestadores',
   reunioes: 'Reuniões',
   marketing: 'Marketing',
+  crm: 'CRM',
   calendario: 'Calendário',
   depoimentos: 'Depoimentos',
   'fotos-videos': 'Fotos e Vídeos',
@@ -63,6 +68,7 @@ const ROUTE_LABELS: Record<string, string> = {
   'minhas-ferias': 'Minhas férias',
   'minha-saude': 'Minha saúde e segurança',
   'ferias': 'Férias',
+  paginas: 'Páginas',
 }
 
 /**

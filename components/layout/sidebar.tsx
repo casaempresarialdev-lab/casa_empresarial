@@ -9,22 +9,35 @@ import { UserMenu } from './user-menu'
 import { SidebarClock } from './sidebar-clock'
 import { Icon, type IconName } from '@/components/ui/icon'
 import { VISAO_GERAL, modulosDoMenu, type Permissoes } from '@/lib/acesso/catalogo'
+import { reordenarPaginasAction } from '@/app/(app)/paginas/actions'
+import { ModalNovaPagina } from './modal-nova-pagina'
+import type { GrupoMenu, TipoPagina } from '@/lib/menu-customizado/types'
 
+const GRUPOS_VALIDOS = new Set<string>(['admin', 'financeiro', 'pessoas', 'operacional', 'marketing'])
 
+type NavChild = { label: string; href: string; paginaId?: string }
 type NavLeaf  = { label: string; href: string; icon: IconName; dashboard?: never; children?: never }
 /** dashboard: clicar no nome da área leva ao dashboard dela; a seta abre/fecha o submenu */
-type NavGroup = { label: string; href?: never; icon: IconName; dashboard?: string; children: { label: string; href: string }[] }
+type NavGroup = { label: string; href?: never; icon: IconName; dashboard?: string; children: NavChild[]; grupoKey?: GrupoMenu }
 type NavItem  = NavLeaf | NavGroup
 
-// Menu a partir do catálogo de permissões: só o que o perfil de acesso libera
-function montarNav(permissoes: Permissoes): NavItem[] {
+type PaginasPorGrupo = Record<GrupoMenu, { id: string; nome: string; tipo: TipoPagina }[]>
+
+// Menu a partir do catálogo de permissões: só o que o perfil de acesso libera, + páginas customizadas por grupo
+function montarNav(permissoes: Permissoes, paginasCustomizadas?: PaginasPorGrupo): NavItem[] {
   return modulosDoMenu(permissoes).map((m): NavItem => {
     if (m.key === 'visao-geral') return { label: m.label, href: VISAO_GERAL, icon: m.icon }
+    const grupoKey = GRUPOS_VALIDOS.has(m.key) ? (m.key as GrupoMenu) : undefined
+    const paginas = grupoKey ? paginasCustomizadas?.[grupoKey] ?? [] : []
     return {
       label: m.label,
       icon: m.icon,
       dashboard: m.itens.find((i) => i.dashboard)?.href,
-      children: m.itens.filter((i) => !i.dashboard).map(({ label, href }) => ({ label, href })),
+      grupoKey,
+      children: [
+        ...m.itens.filter((i) => !i.dashboard).map(({ label, href }) => ({ label, href })),
+        ...paginas.map((p) => ({ label: p.nome, href: `/paginas/${p.id}`, paginaId: p.id })),
+      ],
     }
   })
 }
@@ -66,9 +79,13 @@ interface SidebarProps {
   atalhos?: { label: string; href: string; icon: IconName }[]
   /** Quem tem as áreas e também o "Sou colaborador" escolheu ver o menu de colaborador */
   modoColaborador?: boolean
+  /** Páginas customizadas (menu lateral — construtor) por grupo, já ordenadas */
+  paginasCustomizadas?: PaginasPorGrupo
+  /** Empresa ativa — necessário para criar/reordenar páginas customizadas */
+  companyId?: string | null
 }
 
-export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName, userEmail, userAvatar, companies, perfilNome = null, permissoes = null, atalhos = [], modoColaborador = false }: SidebarProps) {
+export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName, userEmail, userAvatar, companies, perfilNome = null, permissoes = null, atalhos = [], modoColaborador = false, paginasCustomizadas, companyId = null }: SidebarProps) {
   const expanded = useAppStore((s) => s.sidebarExpanded)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const setSidebarExpanded = useAppStore((s) => s.setSidebarExpanded)
@@ -83,7 +100,7 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
   const colaboradorItens = COLABORADOR_NAV_ITEMS.map((item) =>
     item.children ? { ...item, children: item.children.filter((c) => !hrefsAtalhos.has(c.href)) } : item,
   )
-  const navGestao = isColaborador ? [] : montarNav(permissoes)
+  const navGestao = isColaborador ? [] : montarNav(permissoes, paginasCustomizadas)
   // Acesso duplo: usa as áreas (gestão) e também o "Sou colaborador". Os dois menus não se misturam:
   // pela foto, a pessoa troca para o menu de colaborador e volta para a gestão.
   const acessoDuplo = !isColaborador && atalhos.length > 0 && navGestao.some((i) => i.children)
@@ -113,6 +130,22 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
       else next.add(label)
       return next
     })
+  }
+
+  // Páginas customizadas: criar (modal) e reordenar (arrastar e soltar, só entre elas)
+  const [novaPaginaGrupo, setNovaPaginaGrupo] = useState<GrupoMenu | null>(null)
+  const [arrastandoPagina, setArrastandoPagina] = useState<string | null>(null)
+
+  function reordenarPagina(grupoKey: GrupoMenu, children: NavChild[], arrastadaId: string, alvoId: string) {
+    if (!companyId || arrastadaId === alvoId) return
+    const ids = children.filter((c) => c.paginaId).map((c) => c.paginaId!)
+    const from = ids.indexOf(arrastadaId)
+    const to = ids.indexOf(alvoId)
+    if (from === -1 || to === -1) return
+    const reordenado = [...ids]
+    reordenado.splice(from, 1)
+    reordenado.splice(to, 0, arrastadaId)
+    reordenarPaginasAction(companyId, grupoKey, reordenado).then(() => router.refresh())
   }
 
   // Busca — Ctrl/Cmd+K foca o campo
@@ -466,20 +499,43 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
                               key={child.href}
                               href={child.href}
                               onClick={closeMobile}
+                              draggable={!!child.paginaId}
+                              onDragStart={child.paginaId ? (ev) => { ev.dataTransfer.setData('text/plain', child.paginaId!); ev.dataTransfer.effectAllowed = 'move'; setArrastandoPagina(child.paginaId!) } : undefined}
+                              onDragEnd={child.paginaId ? () => setArrastandoPagina(null) : undefined}
+                              onDragOver={child.paginaId ? (ev) => { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move' } : undefined}
+                              onDrop={child.paginaId && item.grupoKey ? (ev) => {
+                                ev.preventDefault()
+                                const arrastadaId = ev.dataTransfer.getData('text/plain')
+                                setArrastandoPagina(null)
+                                if (arrastadaId) reordenarPagina(item.grupoKey!, item.children, arrastadaId, child.paginaId!)
+                              } : undefined}
                               className={cn(
                                 'flex items-center px-3 py-1.5 rounded-lg text-sm transition-colors mb-0.5',
                                 active ? 'font-semibold' : 'hover:bg-gray-50',
                               )}
-                              style={active
-                                // Mesmo destaque do item principal ativo (ex.: Visão geral)
-                                ? { backgroundColor: 'var(--color-primary-dark)', color: '#FFFFFF' }
-                                : { color: 'var(--color-sidebar-text)' }
-                              }
+                              style={{
+                                opacity: arrastandoPagina === child.paginaId ? 0.4 : 1,
+                                ...(active
+                                  // Mesmo destaque do item principal ativo (ex.: Visão geral)
+                                  ? { backgroundColor: 'var(--color-primary-dark)', color: '#FFFFFF' }
+                                  : { color: 'var(--color-sidebar-text)' }),
+                              }}
                             >
-                              {child.label}
+                              <span className="flex-1 truncate">{child.label}</span>
                             </Link>
                           )
                         })}
+                        {item.grupoKey && companyId && (
+                          <button
+                            type="button"
+                            onClick={() => { setNovaPaginaGrupo(item.grupoKey!); closeMobile() }}
+                            className="w-full flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-colors mb-0.5 hover:bg-gray-50"
+                            style={{ color: 'var(--color-text-muted)' }}
+                          >
+                            <Icon name="plus" size={14} />
+                            Adicionar página
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -513,6 +569,15 @@ export function Sidebar({ logoUrl, logoReduzidaUrl, role, myEmployeeId, userName
           />
         </div>
       </aside>
+
+      {companyId && (
+        <ModalNovaPagina
+          open={!!novaPaginaGrupo}
+          onClose={() => setNovaPaginaGrupo(null)}
+          grupo={novaPaginaGrupo}
+          companyId={companyId}
+        />
+      )}
     </>
   )
 }
