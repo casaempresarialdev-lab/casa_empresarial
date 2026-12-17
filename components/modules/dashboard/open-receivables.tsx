@@ -19,7 +19,7 @@ export function OpenReceivables({ clients, delay }: Props) {
     <ListCard
       title="Clientes em aberto"
       icon="card"
-      href="/financeiro/fluxo-de-caixa/recebimentos"
+      href="/financeiro/recebimentos"
       emptyText="Nenhum cliente com valores em aberto."
       delay={delay}
       items={clients.map((c) => ({

@@ -24,6 +24,7 @@ const ROUTE_LABELS: Record<string, string> = {
   configuracoes: 'Configurações',
   personalizacao: 'Personalização',
   'fluxo-de-caixa': 'Fluxo de Caixa',
+  recebimentos: 'Recebimentos',
   pagamentos: 'Pagamentos',
   faturas: 'Faturas',
   dfc: 'DFC',

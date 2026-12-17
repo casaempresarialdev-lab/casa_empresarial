@@ -57,6 +57,7 @@ export const MODULOS: ModuloAcesso[] = [
     itens: [
       { key: 'financeiro.dashboard', label: 'Dashboard', href: '/financeiro', exato: true, dashboard: true },
       { key: 'financeiro.fluxo-de-caixa', label: 'Fluxo de Caixa', href: '/financeiro/fluxo-de-caixa' },
+      { key: 'financeiro.recebimentos', label: 'Recebimentos', href: '/financeiro/recebimentos' },
       { key: 'financeiro.pagamentos', label: 'Pagamentos', href: '/financeiro/pagamentos' },
       { key: 'financeiro.configuracoes', label: 'Configurações', href: '/financeiro/configuracoes' },
       { key: 'financeiro.dre', label: 'DRE', href: '/financeiro/dre' },

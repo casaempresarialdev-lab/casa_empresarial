@@ -131,7 +131,7 @@ async function insertRateios(admin: ReturnType<typeof createAdminClient>, compan
 }
 
 export async function createTransactionAction(companyId: string, formData: FormData, requestId?: string) {
-  const negado = await semAcesso('financeiro.fluxo-de-caixa', companyId)
+  const negado = await semAcesso(['financeiro.fluxo-de-caixa', 'financeiro.recebimentos'], companyId)
   if (negado) return negado
 
   const user = await getAuthUser()
@@ -243,13 +243,13 @@ export async function createTransactionAction(companyId: string, formData: FormD
   }
 
   revalidatePath('/financeiro/fluxo-de-caixa')
-  revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
+  revalidatePath('/financeiro/recebimentos')
   revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')
   return { success: true }
 }
 
 export async function rejeitarSolicitacaoAction(requestId: string) {
-  const negado = await semAcesso('financeiro.fluxo-de-caixa')
+  const negado = await semAcesso(['financeiro.fluxo-de-caixa', 'financeiro.recebimentos'])
   if (negado) return negado
 
   const user = await getAuthUser()
@@ -263,13 +263,13 @@ export async function rejeitarSolicitacaoAction(requestId: string) {
   }).eq('id', requestId).eq('status', 'pendente')
 
   if (error) return { error: error.message }
-  revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
+  revalidatePath('/financeiro/recebimentos')
   revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')
   return { success: true }
 }
 
 export async function updateTransactionAction(transactionId: string, formData: FormData) {
-  const negado = await semAcesso('financeiro.fluxo-de-caixa')
+  const negado = await semAcesso(['financeiro.fluxo-de-caixa', 'financeiro.recebimentos'])
   if (negado) return negado
 
   const user = await getAuthUser()
@@ -291,13 +291,13 @@ export async function updateTransactionAction(transactionId: string, formData: F
   if (rateioErr) return { error: rateioErr.message }
 
   revalidatePath('/financeiro/fluxo-de-caixa')
-  revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
+  revalidatePath('/financeiro/recebimentos')
   revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')
   return { success: true }
 }
 
 export async function markAsPaidAction(transactionId: string, dataPagamento?: string) {
-  const negado = await semAcesso('financeiro.fluxo-de-caixa')
+  const negado = await semAcesso(['financeiro.fluxo-de-caixa', 'financeiro.recebimentos'])
   if (negado) return negado
 
   const user = await getAuthUser()
@@ -311,13 +311,13 @@ export async function markAsPaidAction(transactionId: string, dataPagamento?: st
 
   if (error) return { error: error.message }
   revalidatePath('/financeiro/fluxo-de-caixa')
-  revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
+  revalidatePath('/financeiro/recebimentos')
   revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')
   return { success: true }
 }
 
 export async function markAsPendingAction(transactionId: string) {
-  const negado = await semAcesso('financeiro.fluxo-de-caixa')
+  const negado = await semAcesso(['financeiro.fluxo-de-caixa', 'financeiro.recebimentos'])
   if (negado) return negado
 
   const user = await getAuthUser()
@@ -331,13 +331,13 @@ export async function markAsPendingAction(transactionId: string) {
 
   if (error) return { error: error.message }
   revalidatePath('/financeiro/fluxo-de-caixa')
-  revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
+  revalidatePath('/financeiro/recebimentos')
   revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')
   return { success: true }
 }
 
 export async function deleteTransactionAction(transactionId: string, mode: 'single' | 'following' | 'all') {
-  const negado = await semAcesso('financeiro.fluxo-de-caixa')
+  const negado = await semAcesso(['financeiro.fluxo-de-caixa', 'financeiro.recebimentos'])
   if (negado) return negado
 
   const user = await getAuthUser()
@@ -378,7 +378,7 @@ export async function deleteTransactionAction(transactionId: string, mode: 'sing
   }
 
   revalidatePath('/financeiro/fluxo-de-caixa')
-  revalidatePath('/financeiro/fluxo-de-caixa/recebimentos')
+  revalidatePath('/financeiro/recebimentos')
   revalidatePath('/financeiro/fluxo-de-caixa/pagamentos')
   return { success: true }
 }

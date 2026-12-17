@@ -1,18 +1,18 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getAllTransactions, getPaymentRequests, getSolicitacaoToken } from '../queries'
-import { getCategories } from '../../categorias/queries'
-import { getContacts } from '../../../operacional/contatos/queries'
-import { getBankAccounts, getCreditCards } from '../../contas-cartoes/queries'
-import { getCostCenters } from '../../centro-de-custo/queries'
-import { LancamentosClient } from '../components/lancamentos-client'
+import { getAllTransactions, getPaymentRequests, getSolicitacaoToken } from '../fluxo-de-caixa/queries'
+import { getCategories } from '../categorias/queries'
+import { getContacts } from '../../operacional/contatos/queries'
+import { getBankAccounts, getCreditCards } from '../contas-cartoes/queries'
+import { getCostCenters } from '../centro-de-custo/queries'
+import { LancamentosClient } from '../fluxo-de-caixa/components/lancamentos-client'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
 export const dynamic = 'force-dynamic'
 
 export default async function RecebimentosPage() {
-  await exigirAcessoPagina('financeiro.fluxo-de-caixa')
+  await exigirAcessoPagina('financeiro.recebimentos')
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()

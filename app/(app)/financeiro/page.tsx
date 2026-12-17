@@ -103,7 +103,7 @@ export default async function FinanceiroDashboardPage() {
           detalhe={`${contasAtivas.length} ${contasAtivas.length === 1 ? 'conta ativa' : 'contas ativas'}`}
         />
         <IndicadorCard
-          icon="check" titulo="Entradas no mês" valor={formatBRL(entradasMes)} href="/financeiro/fluxo-de-caixa/recebimentos" delay={160}
+          icon="check" titulo="Entradas no mês" valor={formatBRL(entradasMes)} href="/financeiro/recebimentos" delay={160}
           detalhe={variacaoTexto(entradasMes, entradasMesAnterior)}
         />
         <IndicadorCard
