@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
@@ -223,12 +222,6 @@ export function FolhaClient({ linhas, fechada, mesAno, company, companyId, readO
         <Breadcrumb />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="users" title="Salários brutos" value={moeda(totais.bruto)} caption={plural(itens.length, 'pessoa na folha', 'pessoas na folha')} />
-        <SummaryCard icon="wallet" title="Líquido a pagar" value={moeda(totais.liquido)} caption={`${moeda(totais.descontos)} de descontos`} delay={60} />
-        <SummaryCard icon="file" title="FGTS e encargos" value={moeda(totais.encargos)} caption={`FGTS ${moeda(totais.fgts)}`} delay={120} />
-        <SummaryCard icon="dollar" title="Custo total da empresa" value={moeda(totais.custo)} caption="Inclui encargos e benefícios" delay={180} />
-      </div>
 
       <AbasFolha aba="mensal" ano={ano} />
 

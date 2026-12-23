@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { Tabs } from '@/components/ui/form-steps'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
@@ -53,12 +52,6 @@ export function EstoqueClient({ produtos, movimentos, companyId }: Props) {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Estoque</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="briefcase" title="Produtos no estoque" value={produtos.length} caption="com controle ativo" />
-        <SummaryCard icon="info" title="Estoque baixo" value={baixo.length} caption="no mínimo ou abaixo" accent={baixo.length ? 'red' : undefined} delay={60} />
-        <SummaryCard icon="wallet" title="Valor em estoque" value={formatBRL(valorTotal)} caption="pelo preço de custo" delay={120} />
       </div>
 
       <Tabs labels={['Saldos', 'Movimentações']} step={aba} onSelect={setAba} />

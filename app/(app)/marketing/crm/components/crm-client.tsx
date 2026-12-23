@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/filter-select'
@@ -142,12 +141,6 @@ export function CrmClient({ leads, responsaveis, proximasReunioes, companyId }: 
           <Breadcrumb />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-          <SummaryCard icon="users" title="No funil" value={noFunil.length} caption="leads em andamento" />
-          <SummaryCard icon="dollar" title="Valor em aberto" value={formatBRL(valorEmAberto)} caption="estimado, leads ativos" delay={60} />
-          <SummaryCard icon="check" title="Convertidos" value={convertidos.length} caption="viraram contato" delay={120} />
-          <SummaryCard icon="eye-off" title="Não confirmados" value={arquivados.filter((l) => l.etapa === 'nao_confirmado').length} caption="fora do funil" delay={180} />
-        </div>
 
         <div className="app-card p-5 flex flex-col gap-4 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-3">

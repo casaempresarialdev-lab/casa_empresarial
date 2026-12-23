@@ -248,7 +248,7 @@ export function ModalOrdemServico({ open, onClose, companyId, order, contacts, f
                 </div>
                 <Input value={itemValor} onChange={(e) => setItemValor(e.target.value)} placeholder="Valor (R$)" inputMode="decimal" />
               </div>
-              <Button type="button" onClick={addItem} className="w-full mt-2">+ Adicionar</Button>
+              <Button type="button" onClick={addItem} className="w-full mt-2">Adicionar</Button>
             </div>
 
             {itens.length === 0 ? (
@@ -285,7 +285,7 @@ export function ModalOrdemServico({ open, onClose, companyId, order, contacts, f
                 </div>
                 <Input value={materialQuantidade} onChange={(e) => setMaterialQuantidade(e.target.value)} placeholder="Qtd." inputMode="decimal" />
               </div>
-              <Button type="button" onClick={addMaterial} className="w-full mt-2">+ Adicionar</Button>
+              <Button type="button" onClick={addMaterial} className="w-full mt-2">Adicionar</Button>
             </div>
 
             {materiais.length === 0 ? (

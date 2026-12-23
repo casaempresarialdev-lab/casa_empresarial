@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -235,12 +234,6 @@ export function FluxoClient({ transactions, companyId, mes, ano, contaId, saldoI
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="wallet" title="A Receber" value={formatCurrency(totalRec)} caption={`${recebimentos.length} ${recebimentos.length === 1 ? 'lançamento' : 'lançamentos'}`} />
-        <SummaryCard icon="card" title="A Pagar" value={formatCurrency(totalPag)} caption={`${pagamentos.length} ${pagamentos.length === 1 ? 'lançamento' : 'lançamentos'}`} delay={60} />
-        <SummaryCard icon="dollar" title="Saldo Previsto" value={formatCurrency(saldo)} caption="recebimentos − pagamentos" accent={saldo < 0 ? 'red' : undefined} delay={120} />
-      </div>
-
       <div className="flex items-center justify-between flex-wrap gap-3">
         <Tabs labels={['Detalhado', 'Resumo']} step={aba} onSelect={mudarAba} />
         {aba === 0 && <AddButton onClick={() => openAdd('recebimento')} label="Adicionar" />}
@@ -252,10 +245,6 @@ export function FluxoClient({ transactions, companyId, mes, ano, contaId, saldoI
           saldoInicial={saldoInicial}
           mes={mes}
           ano={ano}
-          onEdit={openEdit}
-          onDelete={handleDelete}
-          onTogglePaid={handleTogglePaid}
-          actionId={actionId}
         />
       ) : (
         <div className="flex flex-col gap-4">

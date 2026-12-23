@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Tabs } from '@/components/ui/form-steps'
@@ -115,13 +114,6 @@ export function AssinaturasClient({ subscriptions, items, clientes, produtosServ
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Assinaturas</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="check" title="Assinaturas ativas" value={ativas.length} caption="cobrança mensal em dia" />
-        <SummaryCard icon="info" title="Inadimplentes" value={inadimplentes.length} caption="precisam de atenção" accent={inadimplentes.length ? 'red' : undefined} delay={60} />
-        <SummaryCard icon="wallet" title="Receita mensal recorrente" value={formatBRL(receitaMensal)} caption="soma das assinaturas ativas" delay={120} />
-        <SummaryCard icon="briefcase" title="Itens de assinatura" value={items.filter((i) => i.ativo).length} caption="disponíveis para assinar" delay={180} />
       </div>
 
       <Tabs labels={['Assinaturas', 'Itens de assinatura']} step={aba} onSelect={setAba} />

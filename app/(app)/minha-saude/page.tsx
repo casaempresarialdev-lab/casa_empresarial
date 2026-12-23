@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import { ICONE_TIPO_SS, RESULTADO_ASO, ROTULO_TIPO_SS, seloValidade, situacaoValidade, type TipoSS } from '@/lib/seguranca'
 
@@ -52,12 +51,6 @@ export default async function MinhaSaudePage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-            <SummaryCard icon="stethoscope" title="Último ASO" value={ultimoAso ? (ultimoAso.resultado ? RESULTADO_ASO[ultimoAso.resultado] ?? ultimoAso.resultado : 'Registrado') : '—'} caption={ultimoAso ? `${ultimoAso.titulo}${ultimoAso.data ? ` · ${fmt(ultimoAso.data)}` : ''}` : 'Nenhum ASO registrado'} />
-            <SummaryCard icon="calendar" title="Próximo vencimento" value={proximo ? fmt(proximo.data_vencimento)! : '—'} caption={proximo ? proximo.titulo : 'Nada para renovar'} accent={proximo && situacaoValidade(proximo.data_vencimento, hoje) === 'vencendo' ? 'yellow' : undefined} delay={60} />
-            <SummaryCard icon="alarm" title="Vencidos" value={vencidos} caption={vencidos ? 'Procure a área de Pessoas' : 'Tudo em dia'} accent={vencidos ? 'red' : undefined} delay={120} />
-          </div>
-
           <div className="app-card p-5 flex flex-col gap-4">
             <p className="text-sm font-semibold" style={{ color: 'var(--color-sidebar-text)' }}>
               {registros.length === 0 ? 'Nenhum registro ainda' : `${registros.length} ${registros.length === 1 ? 'registro' : 'registros'}`}

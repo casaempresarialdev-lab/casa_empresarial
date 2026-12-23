@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { StatusBadge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -83,12 +82,6 @@ export function ContasCartoesClient({ bankAccounts, creditCards, companyId, embe
           <Breadcrumb />
         </div>
       )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="wallet" title="Saldo em contas" value={fmtCurrency(saldoTotal)} caption={`${contasAtivas.length} ${contasAtivas.length === 1 ? 'conta ativa' : 'contas ativas'}`} />
-        <SummaryCard icon="card" title="Cartões de crédito" value={cartoesAtivos.length} caption={`de ${creditCards.length} cadastrados`} delay={60} />
-        <SummaryCard icon="dollar" title="Limite total" value={fmtCurrency(limiteTotal)} caption="soma dos cartões ativos" delay={120} />
-      </div>
 
       <Tabs labels={['Contas Bancárias', 'Cartões de Crédito']} step={aba} onSelect={setAba} />
 

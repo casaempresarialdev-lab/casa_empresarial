@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { StatusBadge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -159,14 +158,6 @@ export function EncargosClient({ custos, aliquotas, companyId }: Props) {
 
       <Tabs labels={['Custo por funcionário', 'Alíquotas']} step={aba} onSelect={setAba} />
 
-      {aba === 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 mb-6">
-          <SummaryCard icon="users" title="Remuneração" value={fmtCurrency(totalFolha)} caption={`${rotuloMes(custos.mesAno)} · ${employees.length} ${employees.length === 1 ? 'pessoa na folha' : 'pessoas na folha'}`} />
-          <SummaryCard icon="wallet" title="FGTS" value={fmtCurrency(totalFgts)} caption={`${fmtPct(fgtsPct)} sobre a remuneração`} delay={60} />
-          <SummaryCard icon="file" title="Outros encargos e provisões" value={fmtCurrency(totalOutrosEnc)} caption={`${fmtPct(outrosPct)} sobre a remuneração`} delay={120} />
-          <SummaryCard icon="dollar" title="Custo total da empresa" value={fmtCurrency(totalCusto)} caption={`Inclui ${fmtCurrency(totalBeneficios)} de benefícios`} delay={180} />
-        </div>
-      )}
 
       {/* Custo por funcionário */}
       <div className={aba === 0 ? 'app-card p-5 flex flex-col gap-4' : 'hidden'}>

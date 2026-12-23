@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { StatusBadge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -100,12 +99,6 @@ export function ProdutosClient({ products, companyId, fornecedores, abrirId }: P
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Produtos e Serviços</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="briefcase" title="Produtos" value={totalProdutos} caption="itens com controle de estoque" />
-        <SummaryCard icon="file" title="Serviços" value={totalServicos} caption="sem controle de estoque" delay={60} />
-        <SummaryCard icon="info" title="Estoque baixo" value={estoqueBaixo} caption="no mínimo ou abaixo" accent={estoqueBaixo ? 'red' : undefined} delay={120} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">

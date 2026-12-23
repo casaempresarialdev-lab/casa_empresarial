@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { ListItem } from '@/components/ui/list-item'
 import { toast } from '@/lib/toast'
 import { updateInvoiceStatusAction } from '../actions'
@@ -71,12 +70,6 @@ export function FaturasClient({ invoices }: Props) {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Faturas de Cartão</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="card" title="Faturas em aberto" value={abertas.length} caption="recebendo lançamentos do mês" />
-        <SummaryCard icon="alarm" title="Aguardando pagamento" value={fechadas.length} caption="fechadas, ainda não pagas" accent={fechadas.length ? 'yellow' : undefined} delay={60} />
-        <SummaryCard icon="check" title="Pagas" value={pagas.length} caption="quitadas" delay={120} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-6">

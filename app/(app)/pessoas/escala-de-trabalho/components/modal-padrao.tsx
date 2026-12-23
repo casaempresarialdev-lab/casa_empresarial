@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Modal } from '@/components/ui/modal'
 import { MultiSelect } from '@/components/ui/multi-select'
@@ -222,7 +221,6 @@ export function ModalPadrao({ companyId, disponiveis, pessoa, atual, inicioSuger
         <div className="flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose} disabled={salvando}>Cancelar</Button>
           <Button type="submit" loading={salvando}>
-            {!salvando && !pessoa && <Icon name="plus" size={16} />}
             {pessoa ? 'Salvar escala' : 'Adicionar ao quadro'}
           </Button>
         </div>

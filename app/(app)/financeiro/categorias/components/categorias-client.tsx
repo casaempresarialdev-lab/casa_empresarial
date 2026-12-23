@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { StatusBadge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -80,15 +79,6 @@ export function CategoriasClient({ categories, companyId, embedded }: Props) {
           <Breadcrumb />
         </div>
       )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="dollar" title="Categorias cadastradas" value={categories.length} caption={`${categories.filter((c) => c.tipo === 'receita').length} receitas · ${categories.filter((c) => c.tipo === 'despesa').length} despesas`} />
-        <SummaryCard icon="check" title="Ativas" value={categories.filter((c) => c.ativo).length} caption="disponíveis nos lançamentos" delay={60} />
-        <SummaryCard
-          icon="info" title="Sem classificação no DRE" value={naoClassificadas} caption="não entram no relatório"
-          accent={naoClassificadas ? 'yellow' : undefined} delay={120}
-        />
-      </div>
 
       <Tabs labels={['Receitas', 'Despesas']} step={aba} onSelect={setAba} />
 

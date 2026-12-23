@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
 import type { Pagamento } from '../queries'
@@ -66,12 +65,6 @@ export function PagamentosClient({ pagamentos }: Props) {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Pagamentos</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="alarm" title="Aguardando aprovação" value={aguardando.length} caption="pedidos de compra" accent={aguardando.length ? 'yellow' : undefined} />
-        <SummaryCard icon="check" title="Aprovados" value={aprovados.length} caption="liberados pro financeiro" delay={60} />
-        <SummaryCard icon="dollar" title="Valor aguardando" value={formatBRL(valorAguardando)} caption="sem decisão ainda" delay={120} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">

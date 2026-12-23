@@ -6,7 +6,6 @@ import type { BPData, BPLancamento, BPTipo } from '../queries'
 import { deleteBPLancamentoAction } from '../actions'
 import { ModalBPLancamento } from './modal-bp-lancamento'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -185,16 +184,6 @@ export function BalancoClient({ bpData, mes, ano, companyId }: Props) {
           </div>
         </div>
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Posição em {dataBaseLabel}</p>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="wallet" title="Total Ativo" value={fmt(totalAtivo)} caption="caixa, a receber e bens" />
-        <SummaryCard icon="card" title="Total Passivo" value={fmt(totalPassivo)} caption="a pagar e obrigações" delay={60} />
-        <SummaryCard icon="dollar" title="Patrimônio Líquido" value={fmt(totalPL)} caption="capital + resultado do exercício" delay={120} />
-        <SummaryCard
-          icon="check" title="Equilíbrio" value={equilibrado ? 'OK' : fmt(Math.abs(diferenca))} caption={equilibrado ? 'Ativo = Passivo + PL' : 'diferença a ajustar'}
-          accent={equilibrado ? undefined : 'red'} delay={180}
-        />
       </div>
 
       {totalAtivo > 0 && equilibrado && (

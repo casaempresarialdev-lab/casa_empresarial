@@ -118,7 +118,7 @@ export function KanbanView({ pagina, companyId, config, registros }: Props) {
                     </article>
                   ))}
                   <button type="button" onClick={() => setCriandoEm(etapa.id)} className="mt-1 text-xs font-medium rounded-lg py-2 border border-dashed hover:bg-white/60 transition-colors" style={{ color: 'var(--color-brand)', borderColor: 'var(--color-brand)' }}>
-                    + Adicionar {config.nomeSingular.toLowerCase()}
+                    Adicionar {config.nomeSingular.toLowerCase()}
                   </button>
                 </div>
               </section>

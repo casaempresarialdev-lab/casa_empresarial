@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
@@ -123,13 +122,6 @@ export function SegurancaClient({ records, employees, companyId, abaInicial = 0,
       {aba === 1 && clinicasParceiras}
 
       <div className={aba === 0 ? undefined : 'hidden'}>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="shield" title="Registros" value={records.length} caption={plural(records.filter((r) => r.tipo === 'aso').length, 'ASO', 'ASOs')} />
-        <SummaryCard icon="alarm" title="Vencidos" value={vencidos} caption="renovar o quanto antes" accent={vencidos ? 'red' : undefined} delay={60} />
-        <SummaryCard icon="calendar" title="Vencendo em 30 dias" value={vencendo} caption="programar a renovação" accent={vencendo ? 'yellow' : undefined} delay={120} />
-        <SummaryCard icon="info" title={`Incidentes em ${ano}`} value={incidentesAno} caption="registrados no ano" accent={incidentesAno ? 'yellow' : undefined} delay={180} />
-      </div>
-
       <div className="app-card p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-semibold" style={{ color: 'var(--color-sidebar-text)' }}>

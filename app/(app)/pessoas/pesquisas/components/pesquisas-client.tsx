@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -156,13 +155,6 @@ export function PesquisasClient({ surveys, companyId }: { surveys: Survey[]; com
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Pesquisas de Clima</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="megaphone" title="Pesquisas ativas" value={contar('ativo')} caption={respostasAtivas ? `${plural(respostasAtivas, 'resposta', 'respostas')} nelas` : 'recebendo respostas'} />
-        <SummaryCard icon="users" title="Respostas recebidas" value={respostas} caption="em todas as pesquisas" delay={60} />
-        <SummaryCard icon="pencil" title="Rascunhos" value={contar('rascunho')} caption="ainda não publicados" accent={contar('rascunho') ? 'yellow' : undefined} delay={120} />
-        <SummaryCard icon="check" title="Encerradas" value={contar('encerrado')} caption="com resultado final" delay={180} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">

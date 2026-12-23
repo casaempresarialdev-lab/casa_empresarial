@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Tabs } from '@/components/ui/form-steps'
@@ -75,12 +74,6 @@ export function PrecificacaoClient({ produtos, custosExternos, receitaItems, com
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Precificação</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="briefcase" title="Itens no catálogo" value={produtos.length} caption="produtos e serviços ativos" />
-        <SummaryCard icon="check" title="Com receita de custo" value={comReceita} caption="já têm receita cadastrada" delay={60} />
-        <SummaryCard icon="wallet" title="Custos externos ativos" value={custosAtivos} caption="gás, aluguel, gasolina..." delay={120} />
       </div>
 
       <Tabs labels={['Precificação', 'Custos externos']} step={aba} onSelect={setAba} />

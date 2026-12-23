@@ -48,6 +48,7 @@ export const MODULOS: ModuloAcesso[] = [
       { key: 'admin.quadro-societario', label: 'Quadro Societário', href: '/admin/quadro-societario' },
       { key: 'admin.documentacao', label: 'Documentação', href: '/admin/documentacao' },
       { key: 'admin.certificado-digital', label: 'Certificado digital', href: '/admin/certificado-digital' },
+      { key: 'admin.configuracoes', label: 'Configurações', href: '/admin/configuracoes' },
     ],
   },
   {
@@ -123,6 +124,7 @@ export const MODULOS: ModuloAcesso[] = [
       { key: 'marketing.metricas', label: 'Métricas de Redes Sociais', href: '/marketing/metricas' },
       { key: 'marketing.bancomidia', label: 'Banco de Mídia', href: '/marketing/banco-de-midia' },
       { key: 'marketing.depoimentos', label: 'Depoimentos', href: '/marketing/depoimentos' },
+      { key: 'marketing.configuracoes', label: 'Configurações', href: '/marketing/configuracoes' },
     ],
   },
   {

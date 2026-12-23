@@ -116,6 +116,20 @@ export async function getSaldoInicialFluxo(
   return saldo
 }
 
+export async function getTransactionById(companyId: string, id: string): Promise<TransactionRow | null> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from('transactions')
+    .select(SELECT)
+    .eq('company_id', companyId)
+    .eq('id', id)
+    .maybeSingle()
+
+  if (error) throw error
+  if (!data) return null
+  return { ...data, rateios: normalizarRateios(data) } as unknown as TransactionRow
+}
+
 export async function getAllTransactions(
   companyId: string,
   tipo?: 'pagamento' | 'recebimento',

@@ -304,7 +304,7 @@ export function ModalPedidoVenda({ open, onClose, companyId, order, contacts, pr
                     <Input value={itemPreco} onChange={e => setItemPreco(e.target.value)} placeholder="0,00" inputMode="decimal" />
                   </div>
                   <div className="flex items-end">
-                    <Button type="button" onClick={addItem} className="w-full">+ Adicionar</Button>
+                    <Button type="button" onClick={addItem} className="w-full">Adicionar</Button>
                   </div>
                 </div>
               </div>

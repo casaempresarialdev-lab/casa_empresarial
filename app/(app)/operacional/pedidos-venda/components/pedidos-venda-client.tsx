@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
@@ -114,11 +113,6 @@ export function PedidosVendaClient({ orders, contacts, products, vendedores, com
         <Breadcrumb />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="briefcase" title="Em aberto" value={emAberto.length} caption="aguardando entrega" />
-        <SummaryCard icon="check" title="Entregues" value={entregues.length} caption="baixados do estoque" delay={60} />
-        <SummaryCard icon="dollar" title="Total em pedidos ativos" value={formatBRL(totalAtivos)} caption="exceto cancelados" delay={120} />
-      </div>
 
       <div className="app-card p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

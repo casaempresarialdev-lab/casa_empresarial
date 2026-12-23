@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
@@ -88,12 +87,6 @@ export function ContatosClient({ contacts, companyId }: Props) {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Contatos</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="users" title="Contatos" value={contacts.length} caption={contacts.length === 1 ? 'cadastrado' : 'cadastrados'} />
-        <SummaryCard icon="user" title="Pessoas Físicas" value={pf.length} caption="clientes e fornecedores PF" delay={60} />
-        <SummaryCard icon="briefcase" title="Pessoas Jurídicas" value={pj.length} caption="clientes e fornecedores PJ" delay={120} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">

@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { ModalFerias } from '@/components/modules/ferias/modal-ferias'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
@@ -110,13 +109,6 @@ export function FeriasClient({ companyId, pessoas, ferias, config, company, resp
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Férias</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="calendar" title="Em férias hoje" value={emFerias.length} caption={emFerias.length === 1 ? 'pessoa' : 'pessoas'} />
-        <SummaryCard icon="info" title="Pedidos para aprovar" value={pedidos.length} caption="enviados pelos colaboradores" accent={pedidos.length ? 'yellow' : undefined} delay={60} />
-        <SummaryCard icon="star" title="Começam em 30 dias" value={proximas30.length} caption="férias aprovadas" delay={120} />
-        <SummaryCard icon="alarm" title="Períodos vencendo" value={vencendo.length} caption="prazo de concessão perto do fim" accent={vencendo.length ? 'red' : undefined} delay={180} />
       </div>
 
       <Tabs labels={[pedidos.length ? `Pedidos (${pedidos.length})` : 'Pedidos', 'Períodos aquisitivos', 'Programação']} step={aba} onSelect={setAba} />

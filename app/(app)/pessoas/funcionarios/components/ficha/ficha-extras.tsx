@@ -244,7 +244,7 @@ export function EscalaResumo({ employeeId, companyId, nome, cargo, podeEditar }:
       <>
         <div className="flex flex-wrap items-center gap-3">
           <Vazio>Sem escala definida.</Vazio>
-          {podeEditar && <Button type="button" variant="secondary" size="sm" onClick={() => setEditando(true)}><Icon name="plus" size={14} /> Definir escala</Button>}
+          {podeEditar && <Button type="button" variant="secondary" size="sm" onClick={() => setEditando(true)}>Definir escala</Button>}
         </div>
         {modal}
       </>

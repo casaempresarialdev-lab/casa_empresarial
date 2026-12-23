@@ -256,7 +256,7 @@ export function ModalPedidoCompra({ open, onClose, companyId, order, contacts, p
                     />
                   </div>
                   <div className="flex items-end">
-                    <Button type="button" onClick={addItem} className="w-full">+ Adicionar</Button>
+                    <Button type="button" onClick={addItem} className="w-full">Adicionar</Button>
                   </div>
                 </div>
               </div>

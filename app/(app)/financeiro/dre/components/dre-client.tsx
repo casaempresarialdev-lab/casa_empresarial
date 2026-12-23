@@ -5,7 +5,6 @@ import type { DREData, DRELinha } from '../queries'
 import type { DreGrupo } from '../../categorias/queries'
 import type { CostCenter } from '../../centro-de-custo/queries'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { Icon } from '@/components/ui/icon'
 
 function fmt(v: number) {
@@ -224,12 +223,6 @@ export function DREClient({ dreData, mes, ano, frenteId, costCenters }: Props) {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="wallet" title="Receita Líquida" value={fmt(recLiquida)} caption="receita bruta − deduções" />
-        <SummaryCard icon="briefcase" title="Lucro Bruto" value={fmt(lucroBruto)} caption="receita líquida − CMV/CPV" delay={60} />
-        <SummaryCard icon="file" title="Resultado Operacional" value={fmt(resultOp)} caption="antes de impostos e financeiras" delay={120} />
-        <SummaryCard icon="dollar" title="Resultado Líquido" value={fmt(resultLiq)} caption="o que sobra no período" accent={resultLiq < 0 ? 'red' : undefined} delay={180} />
-      </div>
 
       {/* Aviso de dados não classificados */}
       {totalIgnorado > 0 && (

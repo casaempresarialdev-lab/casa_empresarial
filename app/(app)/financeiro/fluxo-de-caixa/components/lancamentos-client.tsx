@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -183,11 +182,6 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="dollar" title="Total" value={formatCurrency(total)} caption={`${transactions.length} ${transactions.length === 1 ? 'lançamento' : 'lançamentos'}`} />
-        <SummaryCard icon="check" title={isRec ? 'Recebido' : 'Pago'} value={formatCurrency(feito)} caption="já quitado" delay={60} />
-        <SummaryCard icon="alarm" title="Pendente" value={formatCurrency(pendente)} caption="ainda em aberto" accent={pendente > 0 ? 'yellow' : undefined} delay={120} />
-      </div>
 
       {solicitacoes.length > 0 && (
         <div className="app-card p-5 flex flex-col gap-3 mb-6">
@@ -245,12 +239,7 @@ export function LancamentosClient({ transactions, tipo, companyId, categories, c
               <ListItem
                 key={tx.id}
                 icon={isRec ? 'wallet' : 'card'}
-                title={
-                  <span className="flex items-center gap-1.5">
-                    {tx.descricao}
-                    {tx.recorrente && <span className="text-xs font-normal" style={{ color: 'var(--color-text-muted)' }}>🔄</span>}
-                  </span>
-                }
+                title={tx.descricao}
                 subtitle={`Competência ${formatDate(tx.data_competencia)}${tx.data_vencimento ? ` · Vencimento ${formatDate(tx.data_vencimento)}` : ''}${tx.categoria ? ` · ${tx.categoria.icone ?? ''} ${tx.categoria.nome}` : ''}${tx.contato ? ` · ${tx.contato.nome}` : ''}${tx.rateios.length > 0 ? ` · ${tx.rateios.map((r) => `${r.nome} ${r.percentual}%`).join(', ')}` : ''}`}
                 aside={
                   <>

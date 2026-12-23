@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { StatusBadge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -130,26 +129,6 @@ export function BeneficiosClient({ companyId, benefits, custos, photoUrls }: Pro
 
       <Tabs labels={['Por funcionário', 'Catálogo']} step={aba} onSelect={setAba} />
 
-      {/* Quanto a empresa gasta com cada benefício, o desconto e o total (todos os ativos, sem os filtros da lista) */}
-      {aba === 0 && colunas.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 mb-6">
-          {colunas.map((nome, i) => {
-            const quem = pessoas.filter((p) => valorDoBeneficio(p, nome) !== null)
-            return (
-              <SummaryCard
-                key={nome}
-                icon="wallet"
-                title={nome}
-                value={moeda(quem.reduce((s, p) => s + (valorDoBeneficio(p, nome) ?? 0), 0))}
-                caption={`${rotuloMes(custos.mesAno)} · ${plural(quem.length, 'pessoa', 'pessoas')}`}
-                delay={i * 60}
-              />
-            )
-          })}
-          <SummaryCard icon="file" title="Desconto dos colaboradores" value={moeda(geral.descontado)} caption={`${rotuloMes(custos.mesAno)} · sai do salário`} delay={colunas.length * 60} />
-          <SummaryCard icon="dollar" title="Custo da empresa" value={moeda(geral.custo)} caption={`${rotuloMes(custos.mesAno)} · ${plural(pessoas.length, 'pessoa na folha', 'pessoas na folha')}`} delay={(colunas.length + 1) * 60} />
-        </div>
-      )}
 
       {/* Por funcionário */}
       <div className={aba === 0 ? 'app-card p-5 flex flex-col gap-4' : 'hidden'}>

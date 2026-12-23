@@ -279,7 +279,7 @@ export function ModalLancamento({
               <label className="text-sm font-medium" style={{ color: 'var(--color-text-secondary)' }}>Rateio entre frentes de trabalho</label>
               {rateios.length < costCenters.filter(c => c.ativo).length && (
                 <button type="button" onClick={adicionarFrente} className="text-xs font-medium hover:underline" style={{ color: 'var(--color-brand)' }}>
-                  + Adicionar frente
+                  Adicionar frente
                 </button>
               )}
             </div>

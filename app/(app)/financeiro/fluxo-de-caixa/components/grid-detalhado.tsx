@@ -1,6 +1,6 @@
 'use client'
 
-import { ActionMenu, type ActionMenuItem } from '@/components/ui/action-menu'
+import { useRouter } from 'next/navigation'
 import type { TransactionRow } from '../queries'
 
 function formatCurrency(v: number) {
@@ -35,14 +35,13 @@ interface Props {
   saldoInicial: number
   mes: number
   ano: number
-  onEdit: (tx: TransactionRow) => void
-  onDelete: (tx: TransactionRow) => void
-  onTogglePaid: (tx: TransactionRow) => void
-  actionId: string | null
 }
 
-// Visão "Detalhado" do Fluxo de Caixa: ledger corrido (Status/Data/Descrição/Valor/Saldo), igual ao extrato de uma conta
-export function GridDetalhado({ transactions, saldoInicial, mes, ano, onEdit, onDelete, onTogglePaid, actionId }: Props) {
+// Visão "Detalhado" do Fluxo de Caixa: ledger corrido (Status/Data/Descrição/Valor/Saldo), igual ao extrato de uma conta.
+// Clicar numa linha abre a página do lançamento (editar/excluir/marcar como pago ficam lá).
+export function GridDetalhado({ transactions, saldoInicial, mes, ano }: Props) {
+  const router = useRouter()
+
   const ordenadas = [...transactions].sort((a, b) => {
     const da = dataExibida(a)
     const db = dataExibida(b)
@@ -66,7 +65,6 @@ export function GridDetalhado({ transactions, saldoInicial, mes, ano, onEdit, on
             <th className="text-left px-4 py-2.5 font-medium" style={{ color: 'var(--color-text-secondary)' }}>Descrição</th>
             <th className="text-right px-4 py-2.5 font-medium w-32" style={{ color: 'var(--color-text-secondary)' }}>Valor</th>
             <th className="text-right px-4 py-2.5 font-medium w-32" style={{ color: 'var(--color-text-secondary)' }}>Saldo</th>
-            <th className="w-10" />
           </tr>
         </thead>
         <tbody>
@@ -77,12 +75,11 @@ export function GridDetalhado({ transactions, saldoInicial, mes, ano, onEdit, on
             <td className="px-4 py-2.5 text-sm font-bold text-right tabular-nums" style={{ color: 'var(--color-text-primary)' }}>
               {formatCurrency(saldoInicial)}
             </td>
-            <td />
           </tr>
 
           {linhas.length === 0 && (
             <tr>
-              <td colSpan={6} className="px-4 py-10 text-center text-sm" style={{ color: 'var(--color-text-muted)' }}>
+              <td colSpan={5} className="px-4 py-10 text-center text-sm" style={{ color: 'var(--color-text-muted)' }}>
                 Nenhum lançamento neste período.
               </td>
             </tr>
@@ -90,7 +87,6 @@ export function GridDetalhado({ transactions, saldoInicial, mes, ano, onEdit, on
 
           {linhas.map(({ tx, saldo }) => {
             const isRec = tx.tipo === 'recebimento'
-            const isBusy = actionId === tx.id
             const conta = tx.conta?.banco ?? tx.cartao?.nome ?? null
             const detalhe = [
               tx.categoria && `${tx.categoria.icone ?? ''} ${tx.categoria.nome}`,
@@ -98,29 +94,17 @@ export function GridDetalhado({ transactions, saldoInicial, mes, ano, onEdit, on
               conta,
             ].filter(Boolean).join(' · ')
 
-            const actions: ActionMenuItem[] = [
-              ...(tx.status === 'pendente' ? [{ icon: 'check' as const, label: 'Marcar como pago', disabled: isBusy, onClick: () => onTogglePaid(tx) }] : []),
-              ...(tx.status === 'pago' ? [{ icon: 'logout' as const, label: 'Desfazer pagamento', disabled: isBusy, onClick: () => onTogglePaid(tx) }] : []),
-              { icon: 'pencil', label: 'Editar', onClick: () => onEdit(tx) },
-              { icon: 'trash', label: 'Excluir', tone: 'danger', disabled: isBusy, onClick: () => onDelete(tx) },
-            ]
-
             return (
               <tr
                 key={tx.id}
                 className="border-t cursor-pointer transition-colors hover:bg-gray-50/70"
                 style={{ borderColor: 'var(--color-bg-surface)' }}
-                onClick={() => onEdit(tx)}
+                onClick={() => router.push(`/financeiro/fluxo-de-caixa/${tx.id}`)}
               >
                 <td className="px-4 py-2.5"><Selo {...STATUS_LABEL[tx.status]} /></td>
                 <td className="px-4 py-2.5 whitespace-nowrap" style={{ color: 'var(--color-text-secondary)' }}>{formatData(dataExibida(tx))}</td>
                 <td className="px-4 py-2.5 min-w-0">
                   <span className="font-medium" style={{ color: 'var(--color-text-primary)' }}>{tx.descricao}</span>
-                  {tx.recorrente && (
-                    <span className="ml-1.5 text-xs font-normal" style={{ color: 'var(--color-text-muted)' }}>
-                      🔄 {tx.parcela_numero && tx.parcela_total ? `${tx.parcela_numero}/${tx.parcela_total}` : '∞'}
-                    </span>
-                  )}
                   {detalhe && <span className="block text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>{detalhe}</span>}
                 </td>
                 <td className="px-4 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap" style={{ color: isRec ? '#15803D' : '#B91C1C' }}>
@@ -128,9 +112,6 @@ export function GridDetalhado({ transactions, saldoInicial, mes, ano, onEdit, on
                 </td>
                 <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap" style={{ color: 'var(--color-text-primary)' }}>
                   {saldo === null ? '—' : formatCurrency(saldo)}
-                </td>
-                <td className="pr-2" onClick={(e) => e.stopPropagation()}>
-                  <ActionMenu label={`Ações de ${tx.descricao}`} items={actions} />
                 </td>
               </tr>
             )

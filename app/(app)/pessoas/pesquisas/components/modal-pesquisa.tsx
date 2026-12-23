@@ -192,7 +192,7 @@ export function ModalPesquisa({ open, onClose, companyId, survey }: Props) {
               </div>
             ))}
             <Button type="button" variant="ghost" onClick={addPergunta} className="w-full">
-              + Adicionar pergunta
+              Adicionar pergunta
             </Button>
           </div>
         )}

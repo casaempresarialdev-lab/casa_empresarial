@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation'
 import type { DFCData, DFCLinha } from '../queries'
 import type { CostCenter } from '../../centro-de-custo/queries'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { Icon } from '@/components/ui/icon'
 
 function fmt(v: number) {
@@ -143,12 +142,6 @@ export function DFCClient({ dfcData, mes, ano, frenteId, costCenters }: Props) {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="wallet" title="Saldo Inicial" value={fmt(saldo_inicial)} caption="início do período" />
-        <SummaryCard icon="dollar" title="Entradas" value={fmt(totalEntradas)} caption="recebimentos realizados" delay={60} />
-        <SummaryCard icon="file" title="Saídas" value={fmt(totalSaidas)} caption="pagamentos realizados" delay={120} accent={totalSaidas > 0 ? 'red' : undefined} />
-        <SummaryCard icon="briefcase" title="Saldo Final" value={fmt(saldo_final)} caption={`movimento líquido: ${fmt(movimentoLiquido)}`} accent={saldo_final < 0 ? 'red' : undefined} delay={180} />
-      </div>
 
       {hasSemDados ? (
         <div className="app-card flex flex-col items-center justify-center py-16 gap-2"

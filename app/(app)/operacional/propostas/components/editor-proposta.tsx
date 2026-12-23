@@ -265,7 +265,7 @@ export function EditorProposta({ companyId, template, empresa }: Props) {
                     ))}
                     <Button type="button" variant="secondary" size="sm" className="self-start"
                       onClick={() => atualizar(bloco.id, { assinatura_linhas: [...(bloco.assinatura_linhas ?? []), ''] })}>
-                      + Adicionar linha
+                      Adicionar linha
                     </Button>
                   </div>
                 )}
@@ -282,7 +282,7 @@ export function EditorProposta({ companyId, template, empresa }: Props) {
             >
               {TIPOS_ORDEM.map((t) => <option key={t} value={t}>{BLOCO_LABEL[t]}</option>)}
             </select>
-            <Button type="button" size="sm" variant="secondary" onClick={adicionar}>+ Adicionar bloco</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={adicionar}>Adicionar bloco</Button>
           </div>
         </div>
       </div>

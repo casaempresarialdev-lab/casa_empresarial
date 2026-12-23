@@ -102,7 +102,7 @@ export function ModalConfigurarIndicadores({ open, onClose, pagina, companyId, c
             </div>
           )
         })}
-        <Button type="button" variant="secondary" size="sm" onClick={addIndicador}>+ Adicionar indicador</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={addIndicador}>Adicionar indicador</Button>
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>

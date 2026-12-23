@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FilterResult, FilterSelect } from '@/components/ui/filter-select'
@@ -414,16 +413,6 @@ export function PontoClient({ records, employees, rules, exceptions, feriados, a
 
       {aba === 1 && <Aprovacoes ajustes={ajustes} companyId={companyId} />}
       {aba === 2 && <AbaAusencias ausencias={ausencias} employees={employees} companyId={companyId} />}
-      {aba === 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
-          <SummaryCard icon="star" title="Presença" value={`${metrics.rate}%`} caption="dos dias esperados" accent={metrics.rate < 75 ? 'red' : metrics.rate < 90 ? 'yellow' : undefined} />
-          <SummaryCard icon="calendar" title="Dias esperados" value={metrics.expected} caption={comCorte ? `até hoje, de ${intervaloCurto({ inicio, fim })}` : `até hoje em ${MESES[mes - 1].toLowerCase()}`} delay={60} />
-          <SummaryCard icon="check" title="Presentes" value={metrics.present} caption="dias com ponto" delay={120} />
-          <SummaryCard icon="info" title="Ausências" value={metrics.absent} caption="faltas e dias sem ponto" accent={metrics.absent > 0 ? 'red' : undefined} delay={180} />
-          <SummaryCard icon="alarm" title="Atrasos" value={metrics.late} caption={`acima de ${tolerancia} min de tolerância`} accent={metrics.late > 0 ? 'yellow' : undefined} delay={240} />
-        </div>
-      )}
-
       <div className={aba === 0 ? 'app-card p-5 flex flex-col gap-4' : 'hidden'}>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 mr-1" style={{ color: 'var(--color-sidebar-text)' }}>

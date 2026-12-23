@@ -3,7 +3,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { AddButton } from '@/components/ui/add-button'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
@@ -397,13 +396,6 @@ export function EscalaClient({ rules, exceptions, employees, feriados, ferias = 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Escala de Trabalho</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="users" title="No quadro" value={noQuadro.length} caption={`de ${employees.length} ${employees.length === 1 ? 'colaborador' : 'colaboradores'}`} />
-        <SummaryCard icon="calendar" title="Dias trabalhados" value={indicadores.trabalhados} caption={semana ? 'na semana, somando o quadro' : 'no mês, somando o quadro'} delay={60} />
-        <SummaryCard icon="alarm" title="Faltas" value={indicadores.faltas} caption="dias sem ponto ou com falta" accent={indicadores.faltas > 0 ? 'red' : undefined} delay={90} />
-        <SummaryCard icon="info" title="Fora da escala" value={indicadores.foraDaEscala} caption="dias diferentes do padrão" accent={indicadores.foraDaEscala > 0 ? 'yellow' : undefined} delay={120} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">

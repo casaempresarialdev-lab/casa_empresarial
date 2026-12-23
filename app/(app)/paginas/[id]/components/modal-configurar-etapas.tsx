@@ -93,7 +93,7 @@ export function ModalConfigurarEtapas({ open, onClose, pagina, companyId, config
               <IconButton icon="trash" label="Remover etapa" tone="danger" onClick={() => removeEtapa(etapa.id)} />
             </div>
           ))}
-          <Button type="button" variant="secondary" size="sm" onClick={addEtapa}>+ Adicionar etapa</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={addEtapa}>Adicionar etapa</Button>
         </div>
 
         <div className="flex flex-col gap-2">
@@ -122,7 +122,7 @@ export function ModalConfigurarEtapas({ open, onClose, pagina, companyId, config
               </label>
             </div>
           ))}
-          <Button type="button" variant="secondary" size="sm" onClick={addCampo}>+ Adicionar campo</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={addCampo}>Adicionar campo</Button>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">

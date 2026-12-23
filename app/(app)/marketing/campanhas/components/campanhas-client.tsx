@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ListEmpty, ListItem } from '@/components/ui/list-item'
@@ -78,12 +77,6 @@ export function CampanhasClient({ campanhas, companyId }: Props) {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Campanhas e Promoções</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <SummaryCard icon="flag" title="Ativas" value={ativas} caption="dentro do período" />
-        <SummaryCard icon="calendar" title="Planejadas" value={planejadas} caption="ainda não começaram" delay={60} />
-        <SummaryCard icon="check" title="Concluídas" value={concluidas} caption="já passaram do fim" delay={120} />
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">

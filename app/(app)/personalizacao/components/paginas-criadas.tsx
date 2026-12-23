@@ -32,7 +32,7 @@ export function PaginasCriadas({ paginas, companyId }: { paginas: Pagina[]; comp
     <div className="app-card p-5 flex flex-col gap-4">
       <div>
         <p className="text-sm font-semibold" style={{ color: 'var(--color-sidebar-text)' }}>Páginas criadas no menu lateral</p>
-        <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>Para criar uma página nova, use "+ Adicionar página" no final de cada área do menu.</p>
+        <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>Para criar uma página nova, use "Adicionar página" no final de cada área do menu.</p>
       </div>
       <ul className="flex flex-col gap-2">
         {paginas.length === 0 && <ListEmpty>Nenhuma página customizada criada ainda.</ListEmpty>}

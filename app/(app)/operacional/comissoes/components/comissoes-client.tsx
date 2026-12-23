@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -84,15 +83,12 @@ export function ComissoesClient({ companyId, vendedores, regraPadrao, funcionari
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-        <SummaryCard icon="dollar" title="Total de comissões" value={fmt(totalComissoes)} caption={`${vendedores.length} ${vendedores.length === 1 ? 'vendedor' : 'vendedores'} no período`} />
-        <div className="app-card p-5 flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>Regra padrão da empresa</p>
-            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{regraTexto(regraPadrao)}</p>
-          </div>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setEditandoPadrao(true)}>Editar</Button>
+      <div className="app-card p-5 flex items-center justify-between gap-4 mb-6">
+        <div>
+          <p className="text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>Regra padrão da empresa</p>
+          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{regraTexto(regraPadrao)}</p>
         </div>
+        <Button type="button" variant="secondary" size="sm" onClick={() => setEditandoPadrao(true)}>Editar</Button>
       </div>
 
       <div className="app-card p-5 flex flex-col gap-4">
@@ -111,7 +107,7 @@ export function ComissoesClient({ companyId, vendedores, regraPadrao, funcionari
                 {funcionariosSemRegraPropria.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
               </select>
               <Button type="button" size="sm" variant="secondary" onClick={() => setAdicionando(true)}>
-                + Regra para funcionário
+                Regra para funcionário
               </Button>
             </div>
           )}

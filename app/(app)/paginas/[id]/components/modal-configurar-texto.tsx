@@ -84,7 +84,7 @@ export function ModalConfigurarTexto({ open, onClose, pagina, companyId, config 
               <IconButton icon="trash" label="Remover link" tone="danger" onClick={() => removeLink(i)} />
             </div>
           ))}
-          <Button type="button" variant="secondary" size="sm" onClick={addLink}>+ Adicionar link</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={addLink}>Adicionar link</Button>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">

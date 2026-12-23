@@ -534,7 +534,6 @@ export function EmpresaForm({ company, banks }: Props) {
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-dashed text-sm font-medium transition-colors hover:bg-[var(--color-brand-light)] cursor-pointer"
               style={{ borderColor: 'var(--color-brand)', color: 'var(--color-brand)' }}
             >
-              <Icon name="plus" size={16} />
               Adicionar banco
             </button>
           </div>

@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { baixarHolerite } from '@/components/modules/folha/baixar-holerite'
 import { Button } from '@/components/ui/button'
 import { FilterResult, SearchField } from '@/components/ui/filter-select'
@@ -94,13 +93,6 @@ export function DecimoClient({ decimo, company, companyId }: { decimo: DecimoDoA
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Folha de Pagamento</h1>
         <Breadcrumb />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="users" title={parcela === 1 ? 'Valor da 1ª parcela' : '13º integral'} value={moeda(totais.bruto)} caption={plural(linhas.length, 'pessoa com direito', 'pessoas com direito')} />
-        <SummaryCard icon="wallet" title="Líquido a pagar" value={moeda(totais.liquido)} caption={`até ${fmtDataBr(pagamentoEm)}`} delay={60} />
-        <SummaryCard icon="file" title="INSS e IRRF retidos" value={moeda(totais.retidos)} caption={parcela === 1 ? 'Descontados só na 2ª parcela' : 'Calculados só sobre o 13º'} delay={120} />
-        <SummaryCard icon="dollar" title="FGTS" value={moeda(totais.fgts)} caption="Sobre o valor da parcela" delay={180} />
       </div>
 
       <AbasFolha aba="decimo" ano={ano} />

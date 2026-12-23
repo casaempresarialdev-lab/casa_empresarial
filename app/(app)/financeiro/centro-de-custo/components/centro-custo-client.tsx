@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { StatusBadge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -70,11 +69,6 @@ export function CentroCustoClient({ costCenters, companyId, embedded }: Props) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="briefcase" title="Frentes de trabalho" value={costCenters.length} caption={costCenters.length === 1 ? 'cadastrada' : 'cadastradas'} />
-        <SummaryCard icon="check" title="Ativas" value={ativos.length} caption="disponíveis nos lançamentos" delay={60} />
-        <SummaryCard icon="info" title="Inativas" value={inativos.length} caption="fora dos lançamentos novos" delay={120} />
-      </div>
 
       <div className="app-card p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

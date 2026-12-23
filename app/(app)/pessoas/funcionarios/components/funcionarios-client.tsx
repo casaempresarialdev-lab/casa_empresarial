@@ -13,7 +13,6 @@ import { ETAPA_FINAL } from '../../admissao/etapas'
 import type { Employee } from '../queries'
 import { IniciarRescisao } from '../../rescisao/components/iniciar-rescisao'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 // Mesmo critério da Documentação: "vencendo" = até 30 dias
 const VENCENDO_DIAS = 30
 
@@ -235,42 +234,6 @@ export function FuncionariosClient({ employees, photoUrls, companyId, rescisoes 
         </div>
       </div>
 
-      {/* Números da equipe (sempre sobre os ativos, sem os filtros da lista) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard
-          icon="users"
-          title="Funcionários ativos"
-          value={ativos.length}
-          caption={[
-            porTipo.map(([t, n]) => `${n} ${t}`).join(', '),
-            afastados > 0 && plural(afastados, 'afastado', 'afastados'),
-            inativos.length > 0 && `+ ${plural(inativos.length, 'inativo', 'inativos')}`,
-          ].filter(Boolean).join(' · ') || 'Nenhum funcionário admitido ainda'}
-        />
-        <SummaryCard
-          icon="alarm"
-          title="Em experiência"
-          value={emExperiencia.length}
-          caption={experienciaTerminando > 0
-            ? `${plural(experienciaTerminando, 'termina', 'terminam')} em ${VENCENDO_DIAS} dias`
-            : `Nenhuma termina em ${VENCENDO_DIAS} dias`}
-          accent={experienciaTerminando > 0 ? 'yellow' : undefined}
-          delay={60}
-        />
-        <SummaryCard
-          icon="calendar"
-          title="Férias"
-          value={feriasAlerta.length}
-          caption={[
-            feriasVencidas > 0 ? plural(feriasVencidas, 'vencida', 'vencidas') : null,
-            feriasAlerta.length - feriasVencidas > 0 ? `${feriasAlerta.length - feriasVencidas} vencendo em ${VENCENDO_DIAS} dias` : null,
-            deFerias > 0 ? `${deFerias} de férias agora` : null,
-          ].filter(Boolean).join(' · ') || 'Nenhuma férias pedindo atenção'}
-          accent={feriasVencidas > 0 ? 'red' : feriasAlerta.length > 0 ? 'yellow' : undefined}
-          delay={120}
-        />
-        <SummaryCard icon="dollar" title="Salários" value={folhaMensal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} caption="por mês, somando os ativos" delay={180} />
-      </div>
 
       <div className="app-card p-5 flex flex-col gap-4">
         {/* Quantos aparecem na lista + "Nova admissão" alinhado à direita */}

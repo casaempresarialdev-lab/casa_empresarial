@@ -161,7 +161,7 @@ export function ModalReceita({ open, onClose, companyId, produto, produtos, cust
           <div className="flex items-center justify-between mb-2">
             <label style={labelStyle}>Receita (ingredientes)</label>
             <button type="button" onClick={addLinha} className="text-xs font-medium" style={{ color: 'var(--color-primary-darker)' }}>
-              + Adicionar ingrediente
+              Adicionar ingrediente
             </button>
           </div>
 

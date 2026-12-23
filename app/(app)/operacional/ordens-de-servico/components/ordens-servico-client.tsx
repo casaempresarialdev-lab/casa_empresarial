@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { AddButton } from '@/components/ui/add-button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/filter-select'
@@ -124,12 +123,6 @@ export function OrdensServicoClient({ orders, contacts, etapas, funcionarios, pr
           <Breadcrumb />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-          <SummaryCard icon="briefcase" title="Em andamento" value={naoCanceladas.length - concluidas.length} caption="não concluídas" />
-          <SummaryCard icon="check" title="Concluídas" value={concluidas.length} caption="recebimento lançado" delay={60} />
-          <SummaryCard icon="dollar" title="Valor em aberto" value={formatBRL(totalAberto)} caption="ainda não concluídas" delay={120} />
-          <SummaryCard icon="info" title="Canceladas" value={canceladas.length} caption="podem ser reativadas" delay={180} />
-        </div>
 
         <div className="app-card p-5 flex flex-col gap-4 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-3">

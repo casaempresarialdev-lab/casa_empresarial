@@ -1,7 +1,6 @@
 'use client'
 
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { SummaryCard } from '@/components/modules/dashboard/summary-card'
 import { ListItem, ListEmpty } from '@/components/ui/list-item'
 import type { CashSessionHistorico } from '../../frente-de-caixa/queries'
 
@@ -32,12 +31,6 @@ export function CaixaHistoricoClient({ sessoes }: Props) {
         <Breadcrumb />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <SummaryCard icon="wallet" title="Caixas abertos agora" value={abertas.length} caption="em algum dispositivo" />
-        <SummaryCard icon="briefcase" title="Sessões no histórico" value={sessoes.length} caption="abertas e fechadas" delay={60} />
-        <SummaryCard icon="info" title="Quebras" value={formatBRL(totalQuebras)} caption="faltou no fechamento" delay={120} />
-        <SummaryCard icon="check" title="Sobras" value={formatBRL(totalSobras)} caption="passou no fechamento" delay={180} />
-      </div>
 
       <div className="app-card p-5 flex flex-col gap-4 flex-1">
         <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{sessoes.length} {sessoes.length === 1 ? 'sessão' : 'sessões'}</p>
