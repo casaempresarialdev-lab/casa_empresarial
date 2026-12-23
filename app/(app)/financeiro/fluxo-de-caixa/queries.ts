@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/server'
+import { fetchAll } from '@/lib/supabase/fetch-all'
 
 export type RateioFrente = {
   cost_center_id: string
@@ -55,9 +56,10 @@ export async function getTransactionsByPeriod(
   companyId: string,
   startDate: string,
   endDate: string,
+  contaId?: string,
 ): Promise<TransactionRow[]> {
   const admin = createAdminClient()
-  const { data, error } = await admin
+  let query = admin
     .from('transactions')
     .select(SELECT)
     .eq('company_id', companyId)
@@ -66,8 +68,52 @@ export async function getTransactionsByPeriod(
     .order('data_vencimento', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: true })
 
+  if (contaId) query = query.eq('account_id', contaId)
+
+  const { data, error } = await query
   if (error) throw error
   return (data ?? []).map((row) => ({ ...row, rateios: normalizarRateios(row) })) as unknown as TransactionRow[]
+}
+
+/**
+ * Saldo acumulado até a véspera de `startDate`: ponto de partida da coluna "Saldo" do ledger.
+ * "Todas as contas" (sem `contaId`) soma todo mundo, inclusive lançamento sem conta vinculada
+ * (ex.: venda do PDV) — é a mesma leitura do card "Saldo Previsto" já existente, só que corrido
+ * no tempo. Com `contaId`, vira conciliação de verdade: só saldo_inicial + lançamentos daquela
+ * conta, igual a getAccountBalances/DFC.
+ */
+export async function getSaldoInicialFluxo(
+  companyId: string,
+  startDate: string,
+  contaId?: string,
+): Promise<number> {
+  const admin = createAdminClient()
+
+  let contasQuery = admin.from('bank_accounts').select('saldo_inicial').eq('company_id', companyId).eq('ativo', true)
+  if (contaId) contasQuery = contasQuery.eq('id', contaId)
+  const contasRes = await contasQuery
+  if (contasRes.error) throw contasRes.error
+
+  let saldo = (contasRes.data ?? []).reduce((s, c) => s + Number(c.saldo_inicial ?? 0), 0)
+
+  const txRows = await fetchAll((from, to) => {
+    let q = admin
+      .from('transactions')
+      .select('tipo, valor')
+      .eq('company_id', companyId)
+      .in('status', ['pago', 'conciliado'])
+      .lt('data_pagamento', startDate)
+      .order('id')
+      .range(from, to)
+    if (contaId) q = q.eq('account_id', contaId)
+    return q
+  })
+
+  for (const tx of txRows) {
+    saldo += tx.tipo === 'recebimento' ? Number(tx.valor) : -Number(tx.valor)
+  }
+
+  return saldo
 }
 
 export async function getAllTransactions(

@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getTransactionsByPeriod } from './queries'
+import { getTransactionsByPeriod, getSaldoInicialFluxo } from './queries'
 import { getCategories } from '../categorias/queries'
 import { getContacts } from '../../operacional/contatos/queries'
 import { getBankAccounts, getCreditCards } from '../contas-cartoes/queries'
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
 export default async function FluxoCaixaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mes?: string; ano?: string }>
+  searchParams: Promise<{ mes?: string; ano?: string; conta?: string }>
 }) {
   await exigirAcessoPagina('financeiro.fluxo-de-caixa')
 
@@ -30,17 +30,19 @@ export default async function FluxoCaixaPage({
   const now = new Date()
   const mes = parseInt(params.mes ?? String(now.getMonth() + 1))
   const ano = parseInt(params.ano ?? String(now.getFullYear()))
+  const contaId = params.conta || undefined
 
   const startDate = `${ano}-${String(mes).padStart(2, '0')}-01`
   const endDate = new Date(ano, mes, 0).toISOString().split('T')[0] // último dia do mês
 
-  const [transactions, categories, contacts, bankAccounts, creditCards, costCenters] = await Promise.all([
-    getTransactionsByPeriod(companyId, startDate, endDate),
+  const [transactions, categories, contacts, bankAccounts, creditCards, costCenters, saldoInicial] = await Promise.all([
+    getTransactionsByPeriod(companyId, startDate, endDate, contaId),
     getCategories(companyId),
     getContacts(companyId),
     getBankAccounts(companyId),
     getCreditCards(companyId),
     getCostCenters(companyId),
+    getSaldoInicialFluxo(companyId, startDate, contaId),
   ])
 
   return (
@@ -50,6 +52,8 @@ export default async function FluxoCaixaPage({
         companyId={companyId}
         mes={mes}
         ano={ano}
+        contaId={contaId ?? ''}
+        saldoInicial={saldoInicial}
         categories={categories}
         contacts={contacts}
         bankAccounts={bankAccounts}

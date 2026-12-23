@@ -109,6 +109,8 @@ interface Props {
   companyId: string
   mes: number
   ano: number
+  contaId: string
+  saldoInicial: number
   categories: Category[]
   contacts: Contact[]
   bankAccounts: BankAccount[]
@@ -118,8 +120,8 @@ interface Props {
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
-// Lançamentos do mês — visão "Detalhado" (dia a dia) ou "Resumo" (recebimentos e pagamentos separados)
-export function FluxoClient({ transactions, companyId, mes, ano, categories, contacts, bankAccounts, creditCards, costCenters }: Props) {
+// Lançamentos do mês — visão "Detalhado" (ledger corrido, por conta) ou "Resumo" (recebimentos e pagamentos separados)
+export function FluxoClient({ transactions, companyId, mes, ano, contaId, saldoInicial, categories, contacts, bankAccounts, creditCards, costCenters }: Props) {
   const router = useRouter()
 
   const [aba, setAba] = useState(0)
@@ -151,7 +153,11 @@ export function FluxoClient({ transactions, companyId, mes, ano, categories, con
     let a = ano
     if (m > 12) { m = 1; a++ }
     if (m < 1) { m = 12; a-- }
-    router.push(`/financeiro/fluxo-de-caixa?mes=${m}&ano=${a}`)
+    router.push(`/financeiro/fluxo-de-caixa?mes=${m}&ano=${a}${contaId ? `&conta=${contaId}` : ''}`)
+  }
+
+  function mudarConta(novaConta: string) {
+    router.push(`/financeiro/fluxo-de-caixa?mes=${mes}&ano=${ano}${novaConta ? `&conta=${novaConta}` : ''}`)
   }
 
   function openAdd(tipo: 'recebimento' | 'pagamento') { setEditing(null); setDefaultTipo(tipo); setModalOpen(true) }
@@ -216,6 +222,16 @@ export function FluxoClient({ transactions, companyId, mes, ano, categories, con
               <Icon name="chevron-right" size={16} />
             </button>
           </div>
+          {bankAccounts.length > 0 && (
+            <select
+              value={contaId} onChange={(e) => mudarConta(e.target.value)}
+              className="h-9 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]"
+              style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)', backgroundColor: 'white' }}
+            >
+              <option value="">Todas as contas</option>
+              {bankAccounts.filter((c) => c.ativo).map((c) => <option key={c.id} value={c.id}>{c.banco}</option>)}
+            </select>
+          )}
         </div>
       </div>
 
@@ -227,12 +243,20 @@ export function FluxoClient({ transactions, companyId, mes, ano, categories, con
 
       <div className="flex items-center justify-between flex-wrap gap-3">
         <Tabs labels={['Detalhado', 'Resumo']} step={aba} onSelect={mudarAba} />
+        {aba === 0 && <AddButton onClick={() => openAdd('recebimento')} label="Adicionar" />}
       </div>
 
       {aba === 0 ? (
-        <div className="app-card p-5">
-          <GridDetalhado transactions={transactions} onEdit={openEdit} onDelete={handleDelete} onTogglePaid={handleTogglePaid} actionId={actionId} />
-        </div>
+        <GridDetalhado
+          transactions={transactions}
+          saldoInicial={saldoInicial}
+          mes={mes}
+          ano={ano}
+          onEdit={openEdit}
+          onDelete={handleDelete}
+          onTogglePaid={handleTogglePaid}
+          actionId={actionId}
+        />
       ) : (
         <div className="flex flex-col gap-4">
           <Secao tipo="recebimento" transactions={recebimentos} onAdd={openAdd} onEdit={openEdit} onDelete={handleDelete} onTogglePaid={handleTogglePaid} actionId={actionId} />
