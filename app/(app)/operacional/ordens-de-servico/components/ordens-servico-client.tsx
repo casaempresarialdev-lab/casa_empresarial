@@ -8,11 +8,11 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SearchField } from '@/components/ui/filter-select'
 import { Icon } from '@/components/ui/icon'
 import { toast } from '@/lib/toast'
-import { cancelarOrdemAction, deleteServiceOrderAction, moverEtapaAction, reativarOrdemAction } from '../actions'
+import { deleteServiceOrderAction, moverEtapaAction } from '../actions'
 import { indiceEtapa, ETAPA_FINAL, type Etapa } from '../etapas'
 import type { ServiceOrder } from '../queries'
 import { ModalAgendamento } from './modal-agendamento'
-import { ModalOrdemServico } from './modal-ordem-servico'
+import { AUTORIZACAO_SELO as AUTORIZACAO_TODAS, PRIORIDADE_SELO, useSituacaoOrdem } from './os-ui'
 
 function formatBRL(val: number) {
   return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -27,17 +27,8 @@ function formatDateTime(iso: string) {
   return `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
 }
 
-const PRIORIDADE_SELO: Record<ServiceOrder['prioridade'], { texto: string; fundo: string; cor: string }> = {
-  baixa: { texto: 'Baixa', fundo: '#F1F1F1', cor: '#6B7280' },
-  media: { texto: 'Média', fundo: '#DBEAFE', cor: '#1D4ED8' },
-  alta: { texto: 'Alta', fundo: '#F5E6D6', cor: '#B8641F' },
-  urgente: { texto: 'Urgente', fundo: '#FEE2E2', cor: '#B91C1C' },
-}
-const AUTORIZACAO_SELO: Record<string, { texto: string; fundo: string; cor: string }> = {
-  aguardando: { texto: 'Aguardando autorização', fundo: '#F5E6D6', cor: '#B8641F' },
-  autorizada: { texto: 'Autorizada', fundo: '#DCFCE7', cor: '#15803D' },
-  recusada: { texto: 'Recusada', fundo: '#FEE2E2', cor: '#B91C1C' },
-}
+// No cartão, "Não necessária" não aparece
+const AUTORIZACAO_SELO: Record<string, { texto: string; fundo: string; cor: string } | undefined> = { ...AUTORIZACAO_TODAS, nao_necessaria: undefined }
 
 function Selo({ texto, fundo, cor }: { texto: string; fundo: string; cor: string }) {
   return <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ backgroundColor: fundo, color: cor }}>{texto}</span>
@@ -45,20 +36,16 @@ function Selo({ texto, fundo, cor }: { texto: string; fundo: string; cor: string
 
 interface Props {
   orders: ServiceOrder[]
-  contacts: { id: string; nome: string; tipo: string }[]
   etapas: Etapa[]
-  funcionarios: { id: string; nome: string }[]
-  produtos: { id: string; nome: string; unidade_medida: string }[]
   companyId: string
 }
 
 // Ordens de serviço — quadro Kanban com as etapas do processo (ver etapas.ts e Operacional ›
 // Configurações). Para trás, o cartão muda de etapa direto; para a frente, cada etapa tem a
 // própria ação na ficha da ordem — avançar pelo quadro só abre a ficha.
-export function OrdensServicoClient({ orders, contacts, etapas, funcionarios, produtos, companyId }: Props) {
+export function OrdensServicoClient({ orders, etapas, companyId }: Props) {
   const router = useRouter()
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingOrder, setEditingOrder] = useState<ServiceOrder | null>(null)
+  const { pedirCancelamento, reativar, processando, dialogo } = useSituacaoOrdem(companyId)
   const [agendando, setAgendando] = useState<ServiceOrder | null>(null)
   const [excluir, setExcluir] = useState<ServiceOrder | null>(null)
   const [excluindo, setExcluindo] = useState(false)
@@ -77,8 +64,8 @@ export function OrdensServicoClient({ orders, contacts, etapas, funcionarios, pr
   const q = busca.trim().toLowerCase()
   const visiveis = orders.filter((o) => !q || (o.cliente?.nome ?? '').toLowerCase().includes(q) || String(o.numero).includes(q))
 
-  function abrirNovo() { setEditingOrder(null); setModalOpen(true) }
-  function abrirEdicao(o: ServiceOrder) { setEditingOrder(o); setModalOpen(true) }
+  const abrirNovo = () => router.push('/operacional/ordens-de-servico/nova')
+  const abrirEdicao = (o: ServiceOrder) => router.push(`/operacional/ordens-de-servico/${o.id}/editar`)
 
   async function mover(order: ServiceOrder, novaEtapa: string) {
     if (order.etapa === novaEtapa) return
@@ -91,28 +78,21 @@ export function OrdensServicoClient({ orders, contacts, etapas, funcionarios, pr
     else router.refresh()
   }
 
-  async function handleCancelarReativar(o: ServiceOrder) {
-    setProcessandoId(o.id)
-    const r = await toast.promise(o.cancelada ? reativarOrdemAction(o.id, companyId) : cancelarOrdemAction(o.id, companyId), {
-      loading: o.cancelada ? 'Reativando...' : 'Cancelando...',
-      success: o.cancelada ? `Ordem #${String(o.numero).padStart(3, '0')} reativada.` : `Ordem #${String(o.numero).padStart(3, '0')} cancelada.`,
-      error: 'Não foi possível atualizar a ordem.',
-    })
-    setProcessandoId(null)
-    if (!('error' in r)) router.refresh()
+  function handleCancelarReativar(o: ServiceOrder) {
+    if (o.cancelada) reativar(o)
+    else pedirCancelamento(o)
   }
 
   async function confirmarExclusao() {
     if (!excluir) return
     setExcluindo(true)
-    const r = await toast.promise(deleteServiceOrderAction(excluir.id, companyId), {
-      loading: 'Excluindo…',
-      success: `Ordem #${String(excluir.numero).padStart(3, '0')} excluída.`,
-      error: 'Não foi possível excluir a ordem.',
-    })
+    const r = await deleteServiceOrderAction(excluir.id, companyId)
     setExcluindo(false)
+    const n = String(excluir.numero).padStart(3, '0')
     setExcluir(null)
-    if (!('error' in r)) router.refresh()
+    if ('error' in r && r.error) { toast.error(r.error); return }
+    toast(`Ordem #${n} excluída.`)
+    router.refresh()
   }
 
   return (
@@ -177,7 +157,7 @@ export function OrdensServicoClient({ orders, contacts, etapas, funcionarios, pr
                         </p>
                       )}
                       {cards.map((o) => {
-                        const ocupado = processandoId === o.id
+                        const ocupado = processandoId === o.id || processando === o.id
                         const prioridade = PRIORIDADE_SELO[o.prioridade]
                         const autorizacao = AUTORIZACAO_SELO[o.autorizacao]
                         return (
@@ -231,7 +211,7 @@ export function OrdensServicoClient({ orders, contacts, etapas, funcionarios, pr
         </div>
       </div>
 
-      <ModalOrdemServico open={modalOpen} onClose={() => setModalOpen(false)} companyId={companyId} order={editingOrder} contacts={contacts} funcionarios={funcionarios} produtos={produtos} />
+      {dialogo}
       <ModalAgendamento open={!!agendando} onClose={() => setAgendando(null)} companyId={companyId} order={agendando} />
 
       <ConfirmDialog

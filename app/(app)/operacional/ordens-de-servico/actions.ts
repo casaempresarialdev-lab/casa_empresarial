@@ -122,7 +122,7 @@ export async function createServiceOrderAction(companyId: string, formData: Form
 
   await syncPedidoVenda(companyId, order.id)
   revalidatePath('/operacional/ordens-de-servico')
-  return { success: true }
+  return { success: true, id: order.id as string }
 }
 
 export async function updateServiceOrderAction(orderId: string, companyId: string, formData: FormData) {

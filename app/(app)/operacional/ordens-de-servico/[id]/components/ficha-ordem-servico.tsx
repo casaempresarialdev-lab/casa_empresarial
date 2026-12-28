@@ -18,7 +18,35 @@ import type { ServiceOrder } from '../../queries'
 import type { ProposalTemplate } from '../../../propostas/queries'
 import { renderPropostaHtml } from '@/lib/propostas/render'
 import { BLOCOS_PADRAO, type PropostaContexto } from '@/lib/propostas/types'
-import { ModalOrdemServico } from '../../components/modal-ordem-servico'
+import { TABLE_HEAD_STYLE, TABLE_WRAPPER_CLASS, TH_CLASS, ROW_CLASS, ROW_STYLE } from '@/components/ui/table-styles'
+import { AUTORIZACAO_SELO, PRIORIDADE_SELO, Selo, dataBr, dataHora, numOrdem, useSituacaoOrdem } from '../../components/os-ui'
+
+const NI = 'Não informado'
+const FORMA_LABELS: Record<string, string> = {
+  dinheiro: 'Dinheiro', pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', boleto: 'Boleto', outro: 'Outro',
+}
+
+function Card({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <section className="app-card p-5">
+      <h2 className="font-bold mb-3" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>{titulo}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Linhas({ itens }: { itens: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(110px,170px)_1fr] gap-x-4 gap-y-2 text-sm">
+      {itens.map(([k, v], i) => (
+        <div key={`${k}-${i}`} className="contents">
+          <dt style={{ color: 'var(--color-text-muted)' }}>{k}</dt>
+          <dd className="break-words min-w-0" style={{ color: 'var(--color-text-primary)' }}>{v || NI}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
 
 function formatBRL(val: number) {
   return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -36,23 +64,9 @@ function formatCpfCnpj(doc: string | null | undefined) {
   return doc
 }
 
-const AUTORIZACAO_SELO: Record<string, { texto: string; fundo: string; cor: string }> = {
-  nao_necessaria: { texto: 'Não necessária', fundo: '#F1F1F1', cor: '#6B7280' },
-  aguardando: { texto: 'Aguardando', fundo: '#F5E6D6', cor: '#B8641F' },
-  autorizada: { texto: 'Autorizada', fundo: '#DCFCE7', cor: '#15803D' },
-  recusada: { texto: 'Recusada', fundo: '#FEE2E2', cor: '#B91C1C' },
-}
-
-function Selo({ texto, fundo, cor }: { texto: string; fundo: string; cor: string }) {
-  return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ backgroundColor: fundo, color: cor }}>{texto}</span>
-}
-
 interface Props {
   order: ServiceOrder
   etapas: Etapa[]
-  contacts: { id: string; nome: string; tipo: string }[]
-  funcionarios: { id: string; nome: string }[]
-  produtos: { id: string; nome: string; unidade_medida: string }[]
   companyId: string
   /** Pedido de Venda sincronizado automaticamente com esta ordem (ver actions.ts) */
   pedidoVenda: { id: string; numero: number } | null
@@ -60,15 +74,16 @@ interface Props {
   templates: ProposalTemplate[]
 }
 
-export function FichaOrdemServico({ order, etapas, contacts, funcionarios, produtos, companyId, pedidoVenda, empresa, templates }: Props) {
+export function FichaOrdemServico({ order, etapas, companyId, pedidoVenda, empresa, templates }: Props) {
   const router = useRouter()
-  const [editOpen, setEditOpen] = useState(false)
+  const { pedirCancelamento, reativar, processando, dialogo } = useSituacaoOrdem(companyId)
   const [aberta, setAberta] = useState<string | null>(order.etapa)
   const [enviando, setEnviando] = useState(false)
   const [enviandoEmail, setEnviandoEmail] = useState(false)
   const [modeloId, setModeloId] = useState(order.proposal_template_id ?? '')
 
   const colunas = etapas.filter((e) => e.ativo || e.key === order.etapa)
+  const etapaAtual = etapas.find((e) => e.key === order.etapa)
 
   async function rodar(acao: () => Promise<{ error?: string; [key: string]: unknown }>, msgs: { loading: string; success: string }) {
     setEnviando(true)
@@ -129,23 +144,125 @@ export function FichaOrdemServico({ order, etapas, contacts, funcionarios, produ
 
   return (
     <>
-      <div className="mb-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => router.push('/operacional/ordens-de-servico')} className="p-2 rounded-lg hover:bg-gray-100 shrink-0" style={{ color: 'var(--color-text-muted)' }} title="Voltar">
-              <Icon name="chevron-left" size={18} />
-            </button>
-            <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>
-              OS #{String(order.numero).padStart(3, '0')}
-            </h1>
-            {order.cancelada && <Selo texto="Cancelada" fundo="#FEE2E2" cor="#B91C1C" />}
-          </div>
-          <Breadcrumb current={`OS #${String(order.numero).padStart(3, '0')}`} />
-        </div>
-        <p className="text-sm mt-1" style={{ color: 'var(--color-text-muted)' }}>{order.cliente?.nome ?? 'Sem cliente'}</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-6">
+        <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Ordens de Serviço</h1>
+        <Breadcrumb current={`OS ${numOrdem(order.numero)}`} />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_280px] gap-5 items-start">
+      <button type="button" onClick={() => router.push('/operacional/ordens-de-servico')} className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--color-text-secondary)' }}>
+        <Icon name="chevron-left" size={14} /> Voltar para <b>Ordens de Serviço</b>
+      </button>
+
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 text-xl font-bold" style={{ backgroundColor: 'var(--color-brand-light)', color: 'var(--color-brand)' }} aria-hidden="true">
+            {((order.cliente?.nome ?? '?').trim()[0] ?? '?').toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-2xl font-extrabold break-words" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>
+              {numOrdem(order.numero)} · {order.cliente?.nome ?? 'Sem cliente'}
+            </h2>
+            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Ordem de serviço</p>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              <Selo texto={etapaAtual?.label ?? order.etapa} fundo={order.etapa === ETAPA_FINAL ? '#DCFCE7' : '#FEF3C7'} cor={order.etapa === ETAPA_FINAL ? '#15803D' : '#B45309'} />
+              <Selo {...PRIORIDADE_SELO[order.prioridade]} texto={`Prioridade ${PRIORIDADE_SELO[order.prioridade].texto.toLowerCase()}`} />
+              {order.cancelada && <Selo texto="Cancelada" fundo="#FEE2E2" cor="#B91C1C" />}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={() => router.push(`/operacional/ordens-de-servico/${order.id}/editar`)}>Editar</Button>
+          {order.cancelada
+            ? <Button type="button" onClick={() => reativar(order)} loading={processando === order.id}>Reativar</Button>
+            : <Button type="button" variant="danger" onClick={() => pedirCancelamento(order)} disabled={processando === order.id}>Cancelar</Button>}
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {([
+            ['Valor', formatBRL(order.valor_total)],
+            ['Custo estimado', formatBRL(order.custo_estimado ?? 0)],
+            ['Conclusão esperada', dataBr(order.conclusao_esperada) ?? '—'],
+            ['Agendamento', dataHora(order.agendamento_em) ?? 'Não agendado'],
+          ] as const).map(([k, v]) => (
+            <div key={k} className="app-card p-4 text-center">
+              <span className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>{k}</span>
+              <span className="text-xl font-bold break-words" style={{ color: 'var(--color-text-primary)' }}>{v}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card titulo="Serviço">
+            <Linhas itens={[
+              ['Cliente', order.cliente?.nome],
+              ['Local da tarefa', order.local],
+              ['Funcionário designado', order.funcionario?.nome ?? 'Sem funcionário'],
+              ['Nível de prioridade', PRIORIDADE_SELO[order.prioridade].texto],
+              ['Forma de pagamento', order.forma_pagamento ? (FORMA_LABELS[order.forma_pagamento] ?? order.forma_pagamento) : null],
+            ]} />
+          </Card>
+          <Card titulo="Autorização">
+            <Linhas itens={[['Situação da autorização', AUTORIZACAO_SELO[order.autorizacao]?.texto]]} />
+          </Card>
+          <Card titulo="Itens do serviço">
+            {order.itens.length === 0 ? (
+              <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Nenhum item informado.</p>
+            ) : (
+              <div className={TABLE_WRAPPER_CLASS}>
+                <table className="w-full text-sm">
+                  <thead style={TABLE_HEAD_STYLE}>
+                    <tr><th className={TH_CLASS}>Serviço</th><th className={`${TH_CLASS} text-right`}>Valor</th></tr>
+                  </thead>
+                  <tbody>
+                    {order.itens.map((it, idx) => (
+                      <tr key={idx} className={ROW_CLASS} style={ROW_STYLE}>
+                        <td className="px-[14px] py-2.5" style={{ color: 'var(--color-text-primary)' }}>{it.descricao}</td>
+                        <td className="px-[14px] py-2.5 text-right tabular-nums">{formatBRL(it.valor)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="text-right font-bold pt-3" style={{ color: 'var(--color-text-primary)' }}>Total: {formatBRL(order.valor_total)}</p>
+              </div>
+            )}
+          </Card>
+          <Card titulo="Pedido de venda">
+            {pedidoVenda ? (
+              <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
+                Os itens desta ordem entram no{' '}
+                <button type="button" onClick={() => router.push(`/operacional/pedidos-venda/${pedidoVenda.id}`)} className="font-semibold hover:underline" style={{ color: 'var(--color-brand)' }}>
+                  Pedido de Venda {numOrdem(pedidoVenda.numero)}
+                </button>.
+              </p>
+            ) : (
+              <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Nenhum pedido de venda ligado ainda.</p>
+            )}
+          </Card>
+          <Card titulo="Ferramentas e materiais">
+            {(order.materiais ?? []).length === 0
+              ? <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Nenhum item informado.</p>
+              : <Linhas itens={(order.materiais ?? []).map((m) => [m.produto?.nome ?? 'Produto removido', `${m.quantidade} ${m.produto?.unidade_medida ?? ''}`.trim()] as [string, React.ReactNode])} />}
+          </Card>
+          <Card titulo="Datas">
+            <Linhas itens={[
+              ['Data da ordem', dataBr(order.data)],
+              ['Conclusão esperada', dataBr(order.conclusao_esperada)],
+              ['Conclusão real', dataBr(order.conclusao_real) ?? 'Marcada quando o serviço for concluído'],
+            ]} />
+          </Card>
+        </div>
+
+        <Card titulo="Observações">
+          <p className="text-sm whitespace-pre-wrap" style={{ color: order.observacao ? 'var(--color-text-primary)' : 'var(--color-text-muted)' }}>{order.observacao || 'Sem observações.'}</p>
+        </Card>
+
+        <section className="flex flex-col gap-3">
+          <div>
+            <h2 className="text-lg font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>Andamento</h2>
+            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>A ordem avança sozinha quando o objetivo de cada etapa é cumprido.</p>
+          </div>
         <div className="flex flex-col gap-3">
           {colunas.map((etapa) => {
             const atual = etapa.key === order.etapa
@@ -242,30 +359,10 @@ export function FichaOrdemServico({ order, etapas, contacts, funcionarios, produ
             )
           })}
         </div>
-
-        <aside className="app-card p-4 flex flex-col gap-3">
-          <h2 className="text-sm font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>Dados da ordem</h2>
-          <dl className="flex flex-col gap-2 text-sm">
-            <div><dt className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Cliente</dt><dd style={{ color: 'var(--color-text-primary)' }}>{order.cliente?.nome ?? '—'}</dd></div>
-            <div><dt className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Local</dt><dd style={{ color: 'var(--color-text-primary)' }}>{order.local ?? '—'}</dd></div>
-            <div><dt className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Prioridade</dt><dd style={{ color: 'var(--color-text-primary)' }}>{order.prioridade}</dd></div>
-            {order.observacao && <div><dt className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Observação</dt><dd className="whitespace-pre-wrap" style={{ color: 'var(--color-text-primary)' }}>{order.observacao}</dd></div>}
-          </dl>
-          <Button type="button" variant="secondary" onClick={() => setEditOpen(true)}>Editar dados, itens e materiais</Button>
-          {pedidoVenda && (
-            <button
-              type="button"
-              onClick={() => router.push(`/operacional/pedidos-venda/${pedidoVenda.id}`)}
-              className="text-sm font-semibold hover:underline text-left"
-              style={{ color: 'var(--color-brand)' }}
-            >
-              Pedido de Venda #{String(pedidoVenda.numero).padStart(3, '0')} →
-            </button>
-          )}
-        </aside>
+        </section>
       </div>
 
-      <ModalOrdemServico open={editOpen} onClose={() => setEditOpen(false)} companyId={companyId} order={order} contacts={contacts} funcionarios={funcionarios} produtos={produtos} />
+      {dialogo}
     </>
   )
 }
