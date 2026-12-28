@@ -4,6 +4,7 @@ export type CashSession = {
   id: string
   company_id: string
   opened_by: string
+  operador: string | null
   opened_at: string
   closed_at: string | null
   saldo_abertura: number
@@ -78,6 +79,7 @@ export async function getProductsForPDV(companyId: string): Promise<PdvProduct[]
 
 export type CashSessionSummary = {
   totalPorFormaPagamento: Record<string, number>
+  qtdPorFormaPagamento: Record<string, number>
   totalGeral: number
   qtdVendas: number
   totalSangrias: number
@@ -94,11 +96,13 @@ export async function getCashSessionSummary(cashSessionId: string): Promise<Cash
 
   const vendas = (data ?? []) as { total: number; forma_pagamento: string }[]
   const totalPorFormaPagamento: Record<string, number> = {}
+  const qtdPorFormaPagamento: Record<string, number> = {}
   let totalGeral = 0
 
   if (!error) {
     for (const v of vendas) {
       totalPorFormaPagamento[v.forma_pagamento] = (totalPorFormaPagamento[v.forma_pagamento] ?? 0) + v.total
+      qtdPorFormaPagamento[v.forma_pagamento] = (qtdPorFormaPagamento[v.forma_pagamento] ?? 0) + 1
       totalGeral += v.total
     }
   }
@@ -107,7 +111,7 @@ export async function getCashSessionSummary(cashSessionId: string): Promise<Cash
   const totalSangrias = movimentos.filter((m) => m.tipo === 'sangria').reduce((s, m) => s + m.valor, 0)
   const totalSuprimentos = movimentos.filter((m) => m.tipo === 'suprimento').reduce((s, m) => s + m.valor, 0)
 
-  return { totalPorFormaPagamento, totalGeral, qtdVendas: vendas.length, totalSangrias, totalSuprimentos, movimentos }
+  return { totalPorFormaPagamento, qtdPorFormaPagamento, totalGeral, qtdVendas: vendas.length, totalSangrias, totalSuprimentos, movimentos }
 }
 
 export type CashSessionHistorico = CashSession & {
@@ -117,7 +121,12 @@ export type CashSessionHistorico = CashSession & {
   totalSuprimentos: number
 }
 
-/** Histórico de sessões de caixa (abertas e fechadas) pra tela de relatório, fora do PDV */
+/** Dinheiro que deveria estar na gaveta: inicial + vendas em dinheiro + entradas − saídas de dinheiro */
+export function dinheiroEsperado(session: CashSession, summary: CashSessionSummary) {
+  return parseFloat((session.saldo_abertura + (summary.totalPorFormaPagamento['dinheiro'] ?? 0) + summary.totalSuprimentos - summary.totalSangrias).toFixed(2))
+}
+
+/** Histórico de sessões de caixa (abertas e fechadas) da empresa, para a página Caixa */
 export async function getCashSessionsHistory(companyId: string): Promise<CashSessionHistorico[]> {
   const admin = createAdminClient()
   const { data: sessions } = await admin

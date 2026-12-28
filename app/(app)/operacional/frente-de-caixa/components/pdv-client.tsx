@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ModalCheckout } from './modal-checkout'
-import { ModalFecharCaixa } from './modal-fechar-caixa'
-import { ModalMovimentoCaixa } from './modal-movimento-caixa'
+import Link from 'next/link'
+import { FormularioCaixa, MenuCaixa, type AcaoCaixa } from './formulario-caixa'
 import type { CashSession, PdvProduct } from '../queries'
 import type { PdvSaleItem } from '../actions'
 
@@ -14,19 +14,20 @@ interface Props {
   companyId: string
   cashSession: CashSession
   products: PdvProduct[]
+  /** Dinheiro que deveria estar na gaveta agora (para as ações do caixa) */
+  esperado: number
 }
 
 function formatBRL(val: number) {
   return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
-export function PDVClient({ companyId, cashSession, products }: Props) {
+export function PDVClient({ companyId, cashSession, products, esperado }: Props) {
   const router = useRouter()
   const [busca, setBusca] = useState('')
   const [carrinho, setCarrinho] = useState<PdvSaleItem[]>([])
   const [checkoutOpen, setCheckoutOpen] = useState(false)
-  const [fecharCaixaOpen, setFecharCaixaOpen] = useState(false)
-  const [movimento, setMovimento] = useState<'sangria' | 'suprimento' | null>(null)
+  const [acaoCaixa, setAcaoCaixa] = useState<AcaoCaixa | null>(null)
 
   const produtosFiltrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
@@ -83,28 +84,44 @@ export function PDVClient({ companyId, cashSession, products }: Props) {
     router.refresh()
   }
 
-  function handleCaixaFechado() {
-    router.push('/dashboard')
-  }
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--color-bg-default)' }}>
       {/* Header do PDV */}
-      <div className="flex items-center justify-between px-4 md:px-6 h-16 border-b shrink-0" style={{ borderColor: 'var(--color-bg-surface)', backgroundColor: 'white' }}>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-6 py-3 border-b shrink-0" style={{ borderColor: 'var(--color-bg-surface)', backgroundColor: 'white' }}>
         <div>
           <h1 className="text-lg font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>
             Frente de Caixa
           </h1>
           <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
             Caixa aberto às {new Date(cashSession.opened_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+            {cashSession.operador ? ` · ${cashSession.operador}` : ''}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setMovimento('suprimento')}>+ Suprimento</Button>
-          <Button variant="ghost" size="sm" onClick={() => setMovimento('sangria')}>− Sangria</Button>
-          <Button variant="secondary" onClick={() => setFecharCaixaOpen(true)}>Fechar Caixa</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <MenuCaixa aberta={acaoCaixa} onEscolher={setAcaoCaixa} />
+          <Link
+            href="/operacional/caixa"
+            className="inline-flex items-center h-10 px-4 rounded-lg border text-sm font-semibold bg-white hover:bg-[var(--color-bg-surface)] transition-colors"
+            style={{ borderColor: 'var(--color-bg-surface)', color: 'var(--color-text-primary)' }}
+          >
+            Voltar ao sistema
+          </Link>
         </div>
       </div>
+
+      {acaoCaixa && (
+        <div className="px-4 md:px-6 pt-4">
+          <FormularioCaixa
+            key={acaoCaixa}
+            acao={acaoCaixa}
+            companyId={companyId}
+            esperado={esperado}
+            onCancelar={() => setAcaoCaixa(null)}
+            onConcluido={(fechou) => { setAcaoCaixa(null); if (fechou) router.push('/operacional/caixa') }}
+          />
+        </div>
+      )}
 
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Grid de produtos */}
@@ -219,20 +236,6 @@ export function PDVClient({ companyId, cashSession, products }: Props) {
         itens={carrinho}
         subtotal={subtotal}
         onComplete={handleSaleComplete}
-      />
-
-      <ModalFecharCaixa
-        open={fecharCaixaOpen}
-        onClose={() => setFecharCaixaOpen(false)}
-        cashSession={cashSession}
-        onFechado={handleCaixaFechado}
-      />
-
-      <ModalMovimentoCaixa
-        open={!!movimento}
-        onClose={() => setMovimento(null)}
-        companyId={companyId}
-        tipo={movimento}
       />
     </div>
   )

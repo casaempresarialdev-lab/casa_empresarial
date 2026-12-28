@@ -73,16 +73,13 @@ export async function middleware(request: NextRequest) {
     return response
   }
 
-  // Rotas PDV
+  // Rotas PDV (tela de venda). Sem caixa aberto, a própria página manda para Operacional > Caixa.
   if (PDV_ROUTES.some(r => pathname.startsWith(r))) {
     if (!user) return NextResponse.redirect(new URL('/login', request.url))
     if (needsMfa) return toMfa()
-    const pdvSession = request.cookies.get('pdv_session')
-    const isLoginPage = pathname === '/operacional/frente-de-caixa/login'
-    if (!pdvSession && !isLoginPage)
-      return NextResponse.redirect(new URL('/operacional/frente-de-caixa/login', request.url))
-    if (pdvSession && isLoginPage)
-      return NextResponse.redirect(new URL('/operacional/frente-de-caixa', request.url))
+    // Antiga tela "Abrir Caixa" com senha: agora o caixa é aberto na página Caixa
+    if (pathname === '/operacional/frente-de-caixa/login')
+      return NextResponse.redirect(new URL('/operacional/caixa', request.url))
     return response
   }
 

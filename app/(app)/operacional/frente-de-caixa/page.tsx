@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getActiveCashSession, getProductsForPDV } from './queries'
+import { getActiveCashSession, getProductsForPDV, getCashSessionSummary, dinheiroEsperado } from './queries'
 import { PDVClient } from './components/pdv-client'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
@@ -19,15 +19,16 @@ export default async function FrenteDeCaixaPage() {
   if (!companyId) redirect('/empresa')
 
   const cashSession = await getActiveCashSession(companyId, user.id)
-  if (!cashSession) redirect('/operacional/frente-de-caixa/login')
+  if (!cashSession) redirect('/operacional/caixa')
 
-  const products = await getProductsForPDV(companyId)
+  const [products, resumo] = await Promise.all([getProductsForPDV(companyId), getCashSessionSummary(cashSession.id)])
 
   return (
     <PDVClient
       companyId={companyId}
       cashSession={cashSession}
       products={products}
+      esperado={dinheiroEsperado(cashSession, resumo)}
     />
   )
 }

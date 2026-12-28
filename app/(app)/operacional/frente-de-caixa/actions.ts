@@ -1,15 +1,13 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { cookies } from 'next/headers'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
-import { getCashSessionSummary, type CashSessionSummary } from './queries'
+import { getActiveCashSession, getCashSessionSummary, dinheiroEsperado } from './queries'
 import { semAcesso } from '@/lib/auth/acesso'
 
-const PDV_COOKIE = 'pdv_session'
-const PDV_COOKIE_MAX_AGE = 60 * 60 * 8 // 8h
-
-type PdvSessionCookie = { cashSessionId: string }
+// O caixa aberto é o da empresa ativa aberto pelo usuário logado (cash_sessions.status = 'aberta').
+// Não há mais cookie próprio do caixa nem senha para abrir (Item 8 do Rodrigo): quem já está logado
+// abre o caixa na página Caixa informando operador e valor inicial.
 
 export type PdvSaleItem = {
   product_id: string | null
@@ -26,97 +24,70 @@ async function getAuthUser() {
   return user
 }
 
-// Reautentica a senha do usuário logado e abre uma sessão de caixa
+const valorDe = (raw: FormDataEntryValue | null) => {
+  let t = String(raw ?? '').trim().replace(/^R\$\s*/, '')
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.') // 1.234,56
+  return t && /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN
+}
+
+function revalidarCaixa() {
+  revalidatePath('/operacional/caixa')
+  revalidatePath('/operacional/frente-de-caixa')
+}
+
+/** Abre o caixa: operador e valor inicial (o troco que já está na gaveta, não é receita) */
 export async function openCashSessionAction(companyId: string, formData: FormData) {
   const negado = await semAcesso('operacional.frente-de-caixa', companyId)
   if (negado) return negado
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user?.email) return { error: 'Não autenticado' }
-
-  const senha = formData.get('senha') as string
-  if (!senha) return { error: 'Informe a senha.' }
-
-  const { error: authError } = await supabase.auth.signInWithPassword({
-    email: user.email,
-    password: senha,
-  })
-  if (authError) return { error: 'Senha incorreta.' }
-
-  const saldoRaw = formData.get('saldo_abertura') as string
-  const saldoAbertura = saldoRaw ? parseFloat(saldoRaw.replace(',', '.')) || 0 : 0
-
-  const admin = createAdminClient()
-  const { data: session, error } = await admin
-    .from('cash_sessions')
-    .insert({
-      company_id: companyId,
-      opened_by: user.id,
-      saldo_abertura: saldoAbertura,
-      status: 'aberta',
-    })
-    .select('id')
-    .single()
-
-  if (error || !session) return { error: error?.message ?? 'Erro ao abrir o caixa.' }
-
-  const cookieStore = await cookies()
-  const cookiePayload: PdvSessionCookie = { cashSessionId: session.id }
-  cookieStore.set(PDV_COOKIE, JSON.stringify(cookiePayload), {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/operacional/frente-de-caixa',
-    maxAge: PDV_COOKIE_MAX_AGE,
-  })
-
-  return { success: true }
-}
-
-export async function fetchCashSessionSummaryAction(): Promise<CashSessionSummary | { error: string }> {
-  const negado = await semAcesso('operacional.frente-de-caixa')
-  if (negado) return negado
-
   const user = await getAuthUser()
   if (!user) return { error: 'Não autenticado' }
 
-  const cookieStore = await cookies()
-  const raw = cookieStore.get(PDV_COOKIE)?.value
-  if (!raw) return { error: 'Nenhum caixa aberto.' }
+  const operador = String(formData.get('operador') ?? '').trim()
+  if (!operador) return { error: 'Informe o operador.' }
+  const rawInicial = String(formData.get('valor_inicial') ?? '').trim()
+  const valorInicial = rawInicial ? valorDe(rawInicial) : 0
+  if (!isFinite(valorInicial) || valorInicial < 0) return { error: 'Informe um valor inicial válido (zero ou mais).' }
 
-  let payload: PdvSessionCookie
-  try { payload = JSON.parse(raw) } catch { return { error: 'Sessão de caixa inválida.' } }
+  if (await getActiveCashSession(companyId, user.id)) return { error: 'Você já tem um caixa aberto.' }
 
-  return getCashSessionSummary(payload.cashSessionId)
+  const admin = createAdminClient()
+  const { error } = await admin.from('cash_sessions').insert({
+    company_id: companyId,
+    opened_by: user.id,
+    operador,
+    saldo_abertura: parseFloat(valorInicial.toFixed(2)),
+    status: 'aberta',
+  })
+  if (error) return { error: error.message }
+
+  revalidarCaixa()
+  return { success: true }
 }
 
 /**
  * Fecha o caixa. A diferença entre o dinheiro contado e o esperado (abertura + vendas em
- * dinheiro + suprimentos - sangrias) vira lançamento automático no financeiro: quebra
+ * dinheiro + entradas - saídas de dinheiro) vira lançamento automático no financeiro: quebra
  * (faltou) é um pagamento, sobra (passou) é um recebimento. Sem diferença, nenhum lançamento.
  */
-export async function closeCashSessionAction(saldoFechamento: number, observacao: string) {
-  const negado = await semAcesso('operacional.frente-de-caixa')
+export async function closeCashSessionAction(companyId: string, formData: FormData) {
+  const negado = await semAcesso('operacional.frente-de-caixa', companyId)
   if (negado) return negado
 
   const user = await getAuthUser()
   if (!user) return { error: 'Não autenticado' }
 
-  const cookieStore = await cookies()
-  const raw = cookieStore.get(PDV_COOKIE)?.value
-  if (!raw) return { error: 'Nenhum caixa aberto.' }
+  const contado = valorDe(formData.get('contado'))
+  if (!isFinite(contado) || contado < 0) return { error: 'Informe o dinheiro contado na gaveta.' }
+  const observacao = String(formData.get('observacao') ?? '').trim()
 
-  let payload: PdvSessionCookie
-  try { payload = JSON.parse(raw) } catch { return { error: 'Sessão de caixa inválida.' } }
+  const session = await getActiveCashSession(companyId, user.id)
+  if (!session) return { error: 'Nenhum caixa aberto.' }
+
+  const summary = await getCashSessionSummary(session.id)
+  const diferenca = parseFloat((contado - dinheiroEsperado(session, summary)).toFixed(2))
 
   const admin = createAdminClient()
-  const { data: session } = await admin.from('cash_sessions').select('*').eq('id', payload.cashSessionId).maybeSingle()
-  if (!session) return { error: 'Caixa não encontrado.' }
-
-  const summary = await getCashSessionSummary(payload.cashSessionId)
-  const esperado = session.saldo_abertura + (summary.totalPorFormaPagamento['dinheiro'] ?? 0) + summary.totalSuprimentos - summary.totalSangrias
-  const diferenca = parseFloat((saldoFechamento - esperado).toFixed(2))
-
   let transactionId: string | null = null
   if (diferenca !== 0) {
     const { data: lancamento } = await admin
@@ -140,30 +111,22 @@ export async function closeCashSessionAction(saldoFechamento: number, observacao
     .from('cash_sessions')
     .update({
       closed_at: new Date().toISOString(),
-      saldo_fechamento: saldoFechamento,
+      saldo_fechamento: contado,
       status: 'fechada',
       observacao: observacao || null,
       diferenca,
       transaction_id: transactionId,
     })
-    .eq('id', payload.cashSessionId)
+    .eq('id', session.id)
 
   if (error) return { error: error.message }
 
-  cookieStore.set(PDV_COOKIE, '', {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/operacional/frente-de-caixa',
-    maxAge: 0,
-  })
-
-  revalidatePath('/operacional/frente-de-caixa')
-  revalidatePath('/operacional/caixa-historico')
+  revalidarCaixa()
   revalidatePath('/financeiro/fluxo-de-caixa')
   return { success: true, diferenca }
 }
 
-/** Sangria (retirada) ou suprimento (reforço) durante o caixa aberto */
+/** Saída de dinheiro (sangria) ou entrada de dinheiro (suprimento) com o caixa aberto */
 export async function registrarMovimentoCaixaAction(companyId: string, tipo: 'sangria' | 'suprimento', formData: FormData) {
   const negado = await semAcesso('operacional.frente-de-caixa', companyId)
   if (negado) return negado
@@ -171,31 +134,26 @@ export async function registrarMovimentoCaixaAction(companyId: string, tipo: 'sa
   const user = await getAuthUser()
   if (!user) return { error: 'Não autenticado' }
 
-  const cookieStore = await cookies()
-  const raw = cookieStore.get(PDV_COOKIE)?.value
-  if (!raw) return { error: 'Nenhum caixa aberto.' }
-
-  let payload: PdvSessionCookie
-  try { payload = JSON.parse(raw) } catch { return { error: 'Sessão de caixa inválida.' } }
-
-  const valorRaw = formData.get('valor') as string
-  const valor = valorRaw ? parseFloat(valorRaw.replace(',', '.')) || 0 : 0
-  if (valor <= 0) return { error: 'Informe um valor maior que zero.' }
-  const motivo = (formData.get('motivo') as string)?.trim()
+  const valor = valorDe(formData.get('valor'))
+  if (!isFinite(valor) || valor <= 0) return { error: 'Informe um valor maior que zero.' }
+  const motivo = String(formData.get('motivo') ?? '').trim()
   if (!motivo) return { error: 'Informe o motivo.' }
+
+  const session = await getActiveCashSession(companyId, user.id)
+  if (!session) return { error: 'Nenhum caixa aberto.' }
 
   const admin = createAdminClient()
   const { error } = await admin.from('cash_movements').insert({
-    cash_session_id: payload.cashSessionId,
+    cash_session_id: session.id,
     company_id: companyId,
     tipo,
-    valor,
+    valor: parseFloat(valor.toFixed(2)),
     motivo,
     created_by: user.id,
   })
   if (error) return { error: error.message }
 
-  revalidatePath('/operacional/frente-de-caixa')
+  revalidarCaixa()
   return { success: true }
 }
 
@@ -206,22 +164,10 @@ export async function createPdvSaleAction(companyId: string, formData: FormData)
   const user = await getAuthUser()
   if (!user) return { error: 'Não autenticado' }
 
-  const cookieStore = await cookies()
-  const raw = cookieStore.get(PDV_COOKIE)?.value
-  if (!raw) return { error: 'Nenhum caixa aberto.' }
-
-  let payload: PdvSessionCookie
-  try { payload = JSON.parse(raw) } catch { return { error: 'Sessão de caixa inválida.' } }
+  const session = await getActiveCashSession(companyId, user.id)
+  if (!session) return { error: 'Nenhum caixa aberto.' }
 
   const admin = createAdminClient()
-
-  const { data: session } = await admin
-    .from('cash_sessions')
-    .select('id, status')
-    .eq('id', payload.cashSessionId)
-    .single()
-
-  if (!session || session.status !== 'aberta') return { error: 'Caixa não está aberto.' }
 
   const itensRaw = formData.get('itens') as string
   const itens: PdvSaleItem[] = itensRaw ? JSON.parse(itensRaw) : []
@@ -261,7 +207,7 @@ export async function createPdvSaleAction(companyId: string, formData: FormData)
 
   const { error } = await admin.from('pdv_sales').insert({
     company_id: companyId,
-    cash_session_id: payload.cashSessionId,
+    cash_session_id: session.id,
     cliente_nome: clienteNome,
     itens,
     subtotal,
@@ -297,7 +243,7 @@ export async function createPdvSaleAction(companyId: string, formData: FormData)
     })
   }
 
-  revalidatePath('/operacional/frente-de-caixa')
+  revalidarCaixa()
   revalidatePath('/operacional/produtos')
   revalidatePath('/financeiro/fluxo-de-caixa')
   return { success: true, total, troco }

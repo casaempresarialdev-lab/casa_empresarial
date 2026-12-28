@@ -32,10 +32,10 @@ Cada módulo tem:
 
 ## Frente de Caixa (PDV)
 
-- Rota: `/operacional/frente-de-caixa`
-- Autenticação dupla: sessão Supabase Auth + cookie `pdv_session` (TTL 8h)
-- Layout próprio fullscreen sem sidebar principal
-- Lógica no `middleware.ts`: verifica ambos os tokens
+- Página do caixa: `/operacional/caixa` (abrir, entradas/saídas de dinheiro, fechar, caixas fechados); abrir caixa em `/operacional/caixa/abrir` (operador + valor inicial, sem senha)
+- Tela de venda: `/operacional/frente-de-caixa`, layout próprio; sem caixa aberto, volta para `/operacional/caixa`
+- O caixa aberto é a `cash_sessions` com status `aberta` da empresa ativa aberta pelo usuário (não há mais cookie `pdv_session`)
+- Permissão: `operacional.frente-de-caixa` (item "Caixa" do menu)
 
 ## Design System
 
