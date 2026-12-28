@@ -62,3 +62,16 @@ export async function getFornecedores(companyId: string): Promise<{ id: string; 
   if (error) return []
   return (data ?? []) as { id: string; nome: string }[]
 }
+
+export async function getProductById(id: string, companyId: string): Promise<Product | null> {
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from('products')
+    .select('*')
+    .eq('id', id)
+    .eq('company_id', companyId)
+    .single()
+
+  if (error) return null
+  return data as Product
+}

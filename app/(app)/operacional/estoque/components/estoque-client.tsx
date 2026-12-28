@@ -44,7 +44,7 @@ export function EstoqueClient({ produtos, movimentos, companyId }: Props) {
   const valorTotal = produtos.reduce((s, p) => s + p.estoque_atual * (p.preco_custo ?? 0), 0)
 
   function abrirProduto(productId: string) {
-    router.push(`/operacional/produtos?abrir=${productId}`)
+    router.push(`/operacional/produtos/${productId}?de=estoque`)
   }
 
   return (

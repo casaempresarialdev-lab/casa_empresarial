@@ -89,7 +89,7 @@ export async function createProductAction(companyId: string, formData: FormData)
   }
 
   revalidatePath('/operacional/produtos')
-  return { success: true }
+  return { success: true, id: inserted.id as string }
 }
 
 export async function updateProductAction(productId: string, formData: FormData) {
@@ -125,6 +125,7 @@ export async function updateProductAction(productId: string, formData: FormData)
   }
 
   revalidatePath('/operacional/produtos')
+  revalidatePath(`/operacional/produtos/${productId}`)
   return { success: true }
 }
 
@@ -140,6 +141,7 @@ export async function toggleProductAtivoAction(productId: string, ativo: boolean
 
   if (error) return { error: error.message }
   revalidatePath('/operacional/produtos')
+  revalidatePath(`/operacional/produtos/${productId}`)
   return { success: true }
 }
 
