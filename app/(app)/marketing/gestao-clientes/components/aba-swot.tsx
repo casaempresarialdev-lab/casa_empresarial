@@ -2,16 +2,17 @@
 
 import { origemTexto } from '@/lib/crm/types'
 import { brl, plural, STATUS_COMPRA, type ClienteGc, type LeadGc, type OcorrenciaGc, type VendaGc } from '@/lib/marketing/gestao-clientes'
+import { statusPlano, type Plano } from '@/lib/marketing/planejamento'
 import { Ajuda, Lista } from './gc-ui'
 
-// Aba Matriz SWOT (protótipo): Forças e Fraquezas saem dos dados do sistema. Oportunidades e Ameaças
-// vêm dos planos do Planejamento Estratégico (campo Objetivo), que é o item 4 do PDF e ainda não existe:
-// até lá, ficam em branco, como no protótipo sem planos.
+// Aba Matriz SWOT (protótipo): Forças e Fraquezas saem dos dados do sistema. Os planos do Planejamento
+// Estratégico entram no quadro do campo Objetivo (os cancelados não aparecem); sem plano, Oportunidades e
+// Ameaças ficam em branco.
 
 const EM_ANDAMENTO = ['em_contato', 'reuniao_marcada', 'proposta_enviada']
 
-export function AbaSwot({ leads, clientes, vendas, ocorrencias, temContatoPv }: {
-  leads: LeadGc[]; clientes: ClienteGc[]; vendas: VendaGc[]; ocorrencias: OcorrenciaGc[]; temContatoPv: boolean
+export function AbaSwot({ leads, clientes, vendas, ocorrencias, temContatoPv, planos }: {
+  leads: LeadGc[]; clientes: ClienteGc[]; vendas: VendaGc[]; ocorrencias: OcorrenciaGc[]; temContatoPv: boolean; planos: Plano[]
 }) {
   const compras = vendas.filter((v) => (STATUS_COMPRA as readonly string[]).includes(v.status))
   const emAndamento = leads.filter((l) => EM_ANDAMENTO.includes(l.etapa))
@@ -35,11 +36,17 @@ export function AbaSwot({ leads, clientes, vendas, ocorrencias, temContatoPv }: 
     ...(temContatoPv ? [] : ['Nenhum contato de pós-venda registrado ainda (agradecimento, pedido de avaliação, oferta de recompra)']),
   ]
 
+  const doPlano = (o: string) => planos
+    .map((p) => ({ p, st: statusPlano(p) }))
+    .filter(({ p, st }) => p.objetivo === o && st !== 'Cancelado')
+    .map(({ p, st }) => `Plano: ${p.tema} (${st.toLowerCase()})`)
+  const op = doPlano('Oportunidade'), am = doPlano('Ameaça')
+
   const quadros: [string, string, string[] | null][] = [
-    ['Forças', 'Interno · ajuda', forcas],
-    ['Fraquezas', 'Interno · atrapalha', fraquezas],
-    ['Oportunidades', 'Externo · ajuda', null],
-    ['Ameaças', 'Externo · atrapalha', null],
+    ['Forças', 'Interno · ajuda', [...forcas, ...doPlano('Força')]],
+    ['Fraquezas', 'Interno · atrapalha', [...fraquezas, ...doPlano('Fraqueza')]],
+    ['Oportunidades', 'Externo · ajuda', op.length ? op : null],
+    ['Ameaças', 'Externo · atrapalha', am.length ? am : null],
   ]
 
   return (

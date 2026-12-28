@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { Tabs } from '@/components/ui/form-steps'
 import type { ClienteGc, ContatoPv, LeadGc, Lembrete, OcorrenciaGc, VendaGc } from '@/lib/marketing/gestao-clientes'
+import type { Plano } from '@/lib/marketing/planejamento'
 import { AbaJornada } from './aba-jornada'
 import { AbaPosVenda } from './aba-pos-venda'
 import { AbaSwot } from './aba-swot'
@@ -30,9 +31,10 @@ interface Props {
   lembretes: Lembrete[]
   quemFez: string[]
   semMigration: boolean
+  planos: Plano[]
 }
 
-export function GestaoClientesClient({ aba: abaInicial, companyId, leads, clientes, vendas, ocorrencias, contatos, lembretes, quemFez, semMigration }: Props) {
+export function GestaoClientesClient({ aba: abaInicial, companyId, leads, clientes, vendas, ocorrencias, contatos, lembretes, quemFez, semMigration, planos }: Props) {
   const router = useRouter()
   const [aba, setAba] = useState<AbaGc>(abaInicial)
 
@@ -55,7 +57,7 @@ export function GestaoClientesClient({ aba: abaInicial, companyId, leads, client
         <AbaPosVenda companyId={companyId} ocorrencias={ocorrencias} contatos={contatos} lembretes={lembretes}
           clientes={clientes} quemFez={quemFez} semMigration={semMigration} />
       )}
-      {aba === 'swot' && <AbaSwot leads={leads} clientes={clientes} vendas={vendas} ocorrencias={ocorrencias} temContatoPv={contatos.length > 0} />}
+      {aba === 'swot' && <AbaSwot leads={leads} clientes={clientes} vendas={vendas} ocorrencias={ocorrencias} temContatoPv={contatos.length > 0} planos={planos} />}
     </>
   )
 }

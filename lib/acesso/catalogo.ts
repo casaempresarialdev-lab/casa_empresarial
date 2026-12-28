@@ -123,6 +123,7 @@ export const MODULOS: ModuloAcesso[] = [
       { key: 'marketing.campanhas', label: 'Campanhas e Promoções', href: '/marketing/campanhas' },
       { key: 'marketing.bancomidia', label: 'Banco de Mídia', href: '/marketing/banco-de-midia' },
       { key: 'marketing.depoimentos', label: 'Depoimentos', href: '/marketing/depoimentos' },
+      { key: 'marketing.planejamento', label: 'Planejamento Estratégico', href: '/marketing/planejamento', rotas: ['/marketing/planejamento/[id]'] },
       { key: 'marketing.configuracoes', label: 'Configurações', href: '/marketing/configuracoes' },
     ],
   },

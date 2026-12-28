@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 import { calcularLembretes } from '@/lib/marketing/gestao-clientes'
+import { getPlanos } from '../planejamento/queries'
 import { getClientesGc, getLeadsGc, getOcorrenciasGc, getPosVenda, getQuemFez, getVendasGc } from './queries'
 import { GestaoClientesClient, type AbaGc } from './components/gestao-clientes-client'
 
@@ -19,12 +20,13 @@ export default async function GestaoClientesPage({ searchParams }: { searchParam
   const companyId = (await cookies()).get('active_company_id')?.value
   if (!companyId) redirect('/empresa')
 
-  const [leads, clientes, vendas, posVenda, quemFez, params] = await Promise.all([
+  const [leads, clientes, vendas, posVenda, quemFez, planos, params] = await Promise.all([
     getLeadsGc(companyId),
     getClientesGc(companyId),
     getVendasGc(companyId),
     getPosVenda(companyId),
     getQuemFez(companyId, user.id),
+    getPlanos(companyId),
     searchParams,
   ])
   const ocorrencias = await getOcorrenciasGc(companyId, clientes)
@@ -49,6 +51,7 @@ export default async function GestaoClientesPage({ searchParams }: { searchParam
         lembretes={lembretes}
         quemFez={quemFez}
         semMigration={posVenda.semMigration}
+        planos={planos}
       />
     </div>
   )

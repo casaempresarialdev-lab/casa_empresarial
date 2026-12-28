@@ -57,6 +57,7 @@ const ROUTE_LABELS: Record<string, string> = {
   marketing: 'Marketing',
   crm: 'CRM',
   'gestao-clientes': 'Gestão de clientes',
+  planejamento: 'Planejamento Estratégico',
   calendario: 'Calendário',
   depoimentos: 'Depoimentos',
   'fotos-videos': 'Fotos e Vídeos',

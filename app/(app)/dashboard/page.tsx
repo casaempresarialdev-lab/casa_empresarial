@@ -15,6 +15,9 @@ import { getPermissoes } from '@/lib/auth/acesso'
 import { pode } from '@/lib/acesso/catalogo'
 import { getAtalhos } from '@/lib/atalhos'
 import { InicioColaborador } from '@/components/modules/dashboard/inicio-colaborador'
+import { PrincipaisAlertas } from '@/components/modules/dashboard/principais-alertas'
+import { getPlanos } from '../marketing/planejamento/queries'
+import { alertasPlanos } from '@/lib/marketing/planejamento'
 // import { cargoDoUsuario } from '@/lib/atalhos' // Ferramentas desligadas
 
 export const dynamic = 'force-dynamic'
@@ -169,20 +172,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const verSuaCasa = !colaborador && pode(permissoes, 'visao-geral.sua-casa')
   const verCalendario = colaborador || pode(permissoes, 'visao-geral.calendario')
   const verBaterPonto = colaborador || pode(permissoes, 'visao-geral.bater-ponto')
+  // Principais alertas: por enquanto só os planos, para quem tem acesso ao Planejamento Estratégico
+  const verPlanos = !colaborador && pode(permissoes, 'marketing.planejamento')
 
   // Calendário: meus eventos, convites e agendas que acompanho
   // Ferramentas desligadas (os atalhos estão no menu lateral, em "Sou colaborador"): as consultas delas ficam comentadas
-  const [/* configFolha, */ resumo, eventos, agendas /* , pesquisas, cargo */] = await Promise.all([
+  const [/* configFolha, */ resumo, eventos, agendas, planos /* , pesquisas, cargo */] = await Promise.all([
     // verBaterPonto ? getConfigFolha(companyId) : null,
     verSuaCasa ? carregarResumo(admin, companyId) : null,
     verCalendario ? getEventos(user.id) : [],
     verCalendario ? getAgendas(user.id) : null,
+    verPlanos ? getPlanos(companyId) : [],
     // pesquisasParaResponder(admin, companyId, user.id),
     // cargoDoUsuario(admin, companyId, user.id),
   ])
   const { atencao, docsVencidos, saldoTotal, empAtivos, emAndamento, publicacoes } = resumo ?? {
     atencao: 0, docsVencidos: 0, saldoTotal: 0, empAtivos: 0, emAndamento: 0, publicacoes: 0,
   }
+
+  const alertas = alertasPlanos(planos).map((a) => ({ nivel: a.nivel, texto: a.texto, href: `/marketing/planejamento/${a.id}`, link: 'Ver plano' }))
 
   return (
     <IntroProvider play={cookieStore.get('play_intro')?.value === '1'}>
@@ -245,8 +253,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </div>
       </section>}
 
+      <PrincipaisAlertas alertas={alertas} className={verSuaCasa ? 'mt-12' : undefined} />
+
       {/* Calendário (sem título de seção, só o respiro acima) */}
-      {verCalendario && agendas && <section className={verSuaCasa ? 'mt-12' : undefined} aria-label="Calendário">
+      {verCalendario && agendas && <section className={verSuaCasa || alertas.length ? 'mt-12' : undefined} aria-label="Calendário">
         <div className="animate-enter" style={{ animationDelay: '600ms' }}>
           <CalendarioHome eventos={eventos} eventoAbertoId={eventoAbertoId} agendas={agendas} abrirAgendas={abrirAgendas === "1"} />
         </div>
