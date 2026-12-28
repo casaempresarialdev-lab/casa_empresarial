@@ -84,7 +84,7 @@ Documento de passagem para continuar o trabalho em outra sessão do Claude. Atua
 | 7 | Precificação | 2f4e6ec | Página única (Item, Receita e custos, Dados do cálculo, Resultado). Preço = custo ÷ (1 − soma dos %). Aba Custos externos removida (a tabela `external_costs` continua no banco até o Item 21). |
 | 8 | Caixa sem popup | 064f35b | Nova página `/operacional/caixa` e `/operacional/caixa/abrir` (operador e valor inicial, **sem senha**). Fim do cookie `pdv_session`: o caixa aberto é a `cash_sessions` com status `aberta` do usuário. Histórico de Caixa entrou na página Caixa. Menu "Frente de Caixa" virou "Caixa" (mesma key) (migration 20261228000138, `cash_sessions.operador`). |
 | 9 | Frente de caixa: nomes e Fechar | 39a2449 | "Entrada/Saída de dinheiro", menu "Caixa ▾" com as 3 ações em formulário na página. Tela de venda em camada fixa por cima do menu e do sino (`frente-de-caixa/layout.tsx`, `fixed inset-0 z-[45]`). Cabeçalho em uma linha. |
-| 10 | Impressão da nota | (commit de 28/12, logo após 39a2449) | `comprovante.tsx` com logo, nome e CNPJ da empresa, "Recibo sem valor fiscal", operador, itens qtd × preço, recebido e troco. Cópia por portal em `#recibo-impressao` + `@media print` no `globals.css`: só a nota, 80 mm, uma folha. Popup de Finalizar venda mantido (opção A do José). |
+| 10 | Impressão da nota | 84d32ae | `comprovante.tsx` com logo, nome e CNPJ da empresa, "Recibo sem valor fiscal", operador, itens qtd × preço, recebido e troco. Cópia por portal em `#recibo-impressao` + `@media print` no `globals.css`: só a nota, 80 mm, uma folha. Popup de Finalizar venda mantido (opção A do José). |
 
 ## 4. Onde paramos: Item 11 (Balanço), aguardando o Rodrigo
 
