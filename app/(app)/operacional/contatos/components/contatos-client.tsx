@@ -84,7 +84,7 @@ export function ContatosClient({ contacts }: Props) {
     const ativo = ordem.col === col
     return (
       <th className={TH_CLASS} aria-sort={ativo ? (ordem.asc ? 'ascending' : 'descending') : 'none'}>
-        <button type="button" onClick={() => ordenar(col)} className="inline-flex items-center gap-1 uppercase cursor-pointer">
+        <button type="button" onClick={() => ordenar(col)} className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--color-brand)]">
           {children}
           <span aria-hidden="true" style={{ opacity: ativo ? 1 : 0.4 }}>{ativo && !ordem.asc ? '▼' : '▲'}</span>
         </button>
