@@ -2,15 +2,16 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
-import { getConteudosMarketing } from './queries'
-import { CalendarioClient } from './components/calendario-client'
+import { getConteudosMarketing, getIdeiasMarketing, getRegistrosRedes } from './queries'
+import { CalendarioClient, type AbaCed } from './components/calendario-client'
 
 export const dynamic = 'force-dynamic'
 
+// Calendário Editorial: abas Agenda, Ideias e Redes sociais (protótipo do Rodrigo, item 2 do PDF)
 export default async function CalendarioEditorialPage({
   searchParams,
 }: {
-  searchParams: Promise<{ prefillTitulo?: string; prefillFormato?: string }>
+  searchParams: Promise<{ aba?: string; dia?: string }>
 }) {
   await exigirAcessoPagina('marketing.calendario')
 
@@ -21,14 +22,24 @@ export default async function CalendarioEditorialPage({
   const companyId = (await cookies()).get('active_company_id')?.value
   if (!companyId) redirect('/empresa')
 
-  const [conteudos, params] = await Promise.all([getConteudosMarketing(companyId), searchParams])
+  const [conteudos, ideias, registros, params] = await Promise.all([
+    getConteudosMarketing(companyId),
+    getIdeiasMarketing(companyId),
+    getRegistrosRedes(companyId),
+    searchParams,
+  ])
+  const aba: AbaCed = params.aba === 'ideias' || params.aba === 'redes' ? params.aba : 'agenda'
 
   return (
     <div className="w-full">
       <CalendarioClient
+        key={`${aba}-${params.dia ?? ''}`}
         conteudos={conteudos}
+        ideias={ideias}
+        registros={registros}
         companyId={companyId}
-        prefill={params.prefillTitulo ? { titulo: params.prefillTitulo, formato: params.prefillFormato ?? '' } : null}
+        aba={aba}
+        dia={params.dia ?? null}
       />
     </div>
   )

@@ -1,73 +1,41 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
-import { AddButton } from '@/components/ui/add-button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { FilterResult, FilterSelect } from '@/components/ui/filter-select'
-import { ListEmpty, ListItem } from '@/components/ui/list-item'
-import { CONTEUDO_STATUS, canalLabel, faseLabel, formatoLabel } from '@/lib/marketing/constantes'
-import { toast } from '@/lib/toast'
-import { deleteConteudoMarketingAction } from '../actions'
-import type { ConteudoMarketing } from '../queries'
-import { ModalConteudo } from './modal-conteudo'
+import { Tabs } from '@/components/ui/form-steps'
+import type { ConteudoMarketing, IdeiaMarketing, RegistroRede } from '../queries'
+import { AbaAgenda } from './aba-agenda'
+import { AbaIdeias } from './aba-ideias'
+import { AbaRedes } from './aba-redes'
 
-function Selo({ texto, fundo, cor }: { texto: string; fundo: string; cor: string }) {
-  return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap" style={{ backgroundColor: fundo, color: cor }}>{texto}</span>
-}
+// Calendário Editorial (protótipo do Rodrigo): uma página com as abas Agenda, Ideias e Redes sociais.
+// A aba fica na URL (?aba=ideias / ?aba=redes) para o Voltar das fichas cair no lugar certo.
 
-const STATUS_SELO: Record<ConteudoMarketing['status'], { texto: string; fundo: string; cor: string }> = {
-  ideia: { texto: 'Ideia', fundo: '#F3F4F6', cor: '#6B7280' },
-  fazendo: { texto: 'Fazendo', fundo: '#FEF3C7', cor: '#B45309' },
-  feito: { texto: 'Feito', fundo: '#DBEAFE', cor: '#1D4ED8' },
-  agendado: { texto: 'Agendado', fundo: '#DCFCE7', cor: '#15803D' },
-  publicado: { texto: 'Publicado', fundo: 'var(--color-primary)', cor: 'var(--color-primary-darker)' },
-}
-
-const FILTRO_STATUS = [{ value: 'todos', label: 'Todos os status' }, ...CONTEUDO_STATUS.map((s) => ({ value: s.id, label: s.label }))]
-
-function fmtDataBr(d: string) {
-  const [y, m, day] = d.slice(0, 10).split('-')
-  return `${day}/${m}/${y}`
-}
+export type AbaCed = 'agenda' | 'ideias' | 'redes'
+const ABAS: { id: AbaCed; label: string }[] = [
+  { id: 'agenda', label: 'Agenda' },
+  { id: 'ideias', label: 'Ideias' },
+  { id: 'redes', label: 'Redes sociais' },
+]
 
 interface Props {
   conteudos: ConteudoMarketing[]
+  ideias: IdeiaMarketing[]
+  registros: RegistroRede[]
   companyId: string
-  prefill: { titulo: string; formato: string } | null
+  aba: AbaCed
+  dia: string | null
 }
 
-// Calendário editorial: pipeline de produção (ideia→fazendo→feito→agendado→publicado) ordenado por data
-export function CalendarioClient({ conteudos, companyId, prefill }: Props) {
+export function CalendarioClient({ conteudos, ideias, registros, companyId, aba: abaInicial, dia }: Props) {
   const router = useRouter()
-  const [modalOpen, setModalOpen] = useState(!!prefill)
-  const [editing, setEditing] = useState<ConteudoMarketing | null>(null)
-  const [excluir, setExcluir] = useState<ConteudoMarketing | null>(null)
-  const [excluindo, setExcluindo] = useState(false)
-  const [filtroStatus, setFiltroStatus] = useState('todos')
+  const [aba, setAba] = useState<AbaCed>(abaInicial)
+  const [diaSel, setDiaSel] = useState<string | null>(dia)
 
-  // Veio do Banco de ideias ("Transformar em post") — abre o modal já preenchido e limpa a URL
-  useEffect(() => {
-    if (prefill) router.replace('/marketing/calendario')
-  }, [prefill, router])
-
-  const visiveis = conteudos.filter((c) => filtroStatus === 'todos' || c.status === filtroStatus)
-
-  function abrirNovo() { setEditing(null); setModalOpen(true) }
-  function abrirEdicao(c: ConteudoMarketing) { setEditing(c); setModalOpen(true) }
-
-  async function confirmarExclusao() {
-    if (!excluir) return
-    setExcluindo(true)
-    const r = await toast.promise(deleteConteudoMarketingAction(excluir.id), {
-      loading: 'Excluindo…',
-      success: 'Publicação excluída.',
-      error: 'Não foi possível excluir.',
-    })
-    setExcluindo(false)
-    setExcluir(null)
-    if (!('error' in r)) router.refresh()
+  function trocarAba(a: AbaCed) {
+    setAba(a)
+    router.replace(a === 'agenda' ? '/marketing/calendario' : `/marketing/calendario?aba=${a}`, { scroll: false })
   }
 
   return (
@@ -77,57 +45,11 @@ export function CalendarioClient({ conteudos, companyId, prefill }: Props) {
         <Breadcrumb />
       </div>
 
-      <div className="app-card p-5 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-            {conteudos.length} {conteudos.length === 1 ? 'publicação planejada' : 'publicações planejadas'}
-          </p>
-          <AddButton onClick={abrirNovo} label="Nova publicação" />
-        </div>
+      <Tabs labels={ABAS.map((a) => a.label)} step={ABAS.findIndex((a) => a.id === aba)} onSelect={(i) => trocarAba(ABAS[i].id)} />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <FilterSelect value={filtroStatus} onChange={setFiltroStatus} label="Filtrar por status" options={FILTRO_STATUS} />
-          {filtroStatus !== 'todos' && <FilterResult total={visiveis.length} onClear={() => setFiltroStatus('todos')} />}
-        </div>
-
-        <ul className="flex flex-col gap-3">
-          {visiveis.length === 0 && (
-            <ListEmpty>{conteudos.length === 0 ? 'Planeje a primeira publicação.' : 'Nenhum resultado encontrado.'}</ListEmpty>
-          )}
-          {visiveis.map((c) => (
-            <ListItem
-              key={c.id}
-              icon="calendar"
-              title={c.titulo}
-              subtitle={[
-                c.data_publicacao && fmtDataBr(c.data_publicacao),
-                formatoLabel(c.formato, c.formato_outro),
-                c.canal && canalLabel(c.canal, c.canal_outro),
-                c.fase && faseLabel(c.fase),
-              ].filter(Boolean).join(' · ')}
-              aside={<Selo {...STATUS_SELO[c.status]} />}
-              onClick={() => abrirEdicao(c)}
-              actionsLabel={c.titulo}
-              actions={[
-                { icon: 'pencil', label: 'Editar', onClick: () => abrirEdicao(c) },
-                { icon: 'trash', label: 'Excluir', tone: 'danger', onClick: () => setExcluir(c) },
-              ]}
-            />
-          ))}
-        </ul>
-      </div>
-
-      <ModalConteudo open={modalOpen} onClose={() => { setModalOpen(false); setEditing(null) }} companyId={companyId} conteudo={editing} prefill={editing ? null : prefill} />
-
-      <ConfirmDialog
-        open={!!excluir}
-        onClose={() => { if (!excluindo) setExcluir(null) }}
-        onConfirm={confirmarExclusao}
-        loading={excluindo}
-        title="Excluir publicação"
-        confirmLabel="Excluir"
-        message={<p>Excluir <strong>{excluir?.titulo}</strong>?</p>}
-      />
+      {aba === 'agenda' && <AbaAgenda key={diaSel ?? 'hoje'} conteudos={conteudos} companyId={companyId} diaInicial={diaSel} />}
+      {aba === 'ideias' && <AbaIdeias ideias={ideias} companyId={companyId} onAgendada={(d) => { setDiaSel(d); setAba('agenda'); router.replace(`/marketing/calendario?dia=${d}`, { scroll: false }) }} />}
+      {aba === 'redes' && <AbaRedes registros={registros} companyId={companyId} />}
     </>
   )
 }

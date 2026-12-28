@@ -5,9 +5,8 @@ import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { IndicadorCard } from '@/components/modules/dashboard/indicador-card'
 import { ListCard, type ListItem } from '@/components/modules/dashboard/list-card'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
-import { canalLabel } from '@/lib/marketing/constantes'
-import { getConteudosMarketing } from './calendario/queries'
-import { getIdeiasMarketing } from './ideias/queries'
+import { redeCed } from '@/lib/marketing/calendario'
+import { getConteudosMarketing, getIdeiasMarketing } from './calendario/queries'
 import { getCampanhasMarketing } from './campanhas/queries'
 import { getDepoimentos } from './depoimentos/queries'
 
@@ -57,8 +56,8 @@ export default async function MarketingDashboardPage() {
   const itensProximas: ListItem[] = proximasPublicacoes.slice(0, 6).map((c) => ({
     key: c.id,
     title: c.titulo,
-    subtitle: [fmtDataBr(c.data_publicacao!), c.canal && canalLabel(c.canal, c.canal_outro)].filter(Boolean).join(' · '),
-    href: '/marketing/calendario',
+    subtitle: [fmtDataBr(c.data_publicacao!), redeCed(c.canal)].filter(Boolean).join(' · '),
+    href: `/marketing/calendario?dia=${c.data_publicacao!.slice(0, 10)}`,
   }))
 
   const itensCampanhas: ListItem[] = campanhasAtivas.slice(0, 6).map((c) => ({
@@ -88,8 +87,8 @@ export default async function MarketingDashboardPage() {
           detalhe={conteudosMes.length ? `${conteudosMes.length} publicação${conteudosMes.length === 1 ? '' : 'ões'}` : 'Nenhum conteúdo neste mês'}
         />
         <IndicadorCard
-          icon="sparkle" titulo="Ideias aguardando" valor={ideiasAguardando.length} href="/marketing/ideias" delay={160}
-          detalhe={ideiasAguardando.length ? 'aguardando virar post' : 'Nenhuma ideia solta no momento'}
+          icon="sparkle" titulo="Ideias aguardando" valor={ideiasAguardando.length} href="/marketing/calendario?aba=ideias" delay={160}
+          detalhe={ideiasAguardando.length ? 'com o status A fazer' : 'Nenhuma ideia solta no momento'}
         />
         <IndicadorCard
           icon="flag" titulo="Campanhas ativas" valor={campanhasAtivas.length} href="/marketing/campanhas" delay={220}
