@@ -4,77 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/server'
 import { semAcesso } from '@/lib/auth/acesso'
 
-const UNIDADES_CUSTO = ['litro', 'quilo', 'hora', 'mes', 'km', 'botijao', 'unidade']
-
-function parseExternalCostFields(formData: FormData) {
-  const nome = (formData.get('nome') as string)?.trim()
-  const descricao = (formData.get('descricao') as string)?.trim() || null
-  const unidade = formData.get('unidade') as string
-  const valorRaw = formData.get('valor_unitario') as string
-
-  if (!nome) return { error: 'Informe o nome do custo.' }
-  if (!UNIDADES_CUSTO.includes(unidade)) return { error: 'Selecione uma unidade válida.' }
-  const valor_unitario = parseFloat(valorRaw)
-  if (isNaN(valor_unitario) || valor_unitario < 0) return { error: 'Informe um valor válido.' }
-
-  return { fields: { nome, descricao, unidade, valor_unitario } }
-}
-
-export async function createExternalCostAction(companyId: string, formData: FormData) {
-  const negado = await semAcesso('operacional.precificacao', companyId)
-  if (negado) return negado
-
-  const parsed = parseExternalCostFields(formData)
-  if ('error' in parsed) return parsed
-
-  const admin = createAdminClient()
-  const { error } = await admin.from('external_costs').insert({ company_id: companyId, ...parsed.fields })
-  if (error) return { error: error.message }
-
-  revalidatePath('/operacional/precificacao')
-  return { success: true }
-}
-
-export async function updateExternalCostAction(companyId: string, id: string, formData: FormData) {
-  const negado = await semAcesso('operacional.precificacao', companyId)
-  if (negado) return negado
-
-  const parsed = parseExternalCostFields(formData)
-  if ('error' in parsed) return parsed
-
-  const admin = createAdminClient()
-  const { error } = await admin.from('external_costs').update(parsed.fields).eq('id', id).eq('company_id', companyId)
-  if (error) return { error: error.message }
-
-  revalidatePath('/operacional/precificacao')
-  return { success: true }
-}
-
-// "Cancelar" deixa o custo inativo — deixa de aparecer nas receitas novas, mas receitas
-// existentes que já o usam continuam funcionando (não é exclusão).
-export async function inativarExternalCostAction(companyId: string, id: string) {
-  const negado = await semAcesso('operacional.precificacao', companyId)
-  if (negado) return negado
-
-  const admin = createAdminClient()
-  const { error } = await admin.from('external_costs').update({ ativo: false }).eq('id', id).eq('company_id', companyId)
-  if (error) return { error: error.message }
-
-  revalidatePath('/operacional/precificacao')
-  return { success: true }
-}
-
-export async function reativarExternalCostAction(companyId: string, id: string) {
-  const negado = await semAcesso('operacional.precificacao', companyId)
-  if (negado) return negado
-
-  const admin = createAdminClient()
-  const { error } = await admin.from('external_costs').update({ ativo: true }).eq('id', id).eq('company_id', companyId)
-  if (error) return { error: error.message }
-
-  revalidatePath('/operacional/precificacao')
-  return { success: true }
-}
+// Precificação (protótipo): receita só com produtos do estoque. Linhas de "custo externo" que já
+// existiam continuam sendo gravadas para o custo do item não mudar sem aviso; não se adicionam novas.
 
 export type ReceitaItemInput = {
   ingrediente_tipo: 'produto' | 'custo_externo'
