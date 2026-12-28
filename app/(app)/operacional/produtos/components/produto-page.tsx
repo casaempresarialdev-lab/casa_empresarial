@@ -48,7 +48,14 @@ export function ProdutoPage({ product: p, fornecedor, vindoDoEstoque }: { produc
 
   const subtitulo = [ehProduto ? 'Produto' : 'Serviço', p.categoria, p.sku && `SKU ${p.sku}`].filter(Boolean).join(' · ')
 
-  const numeros: [string, string][] = ehProduto
+  // Aberta pelo Estoque (protótipo dP com est=1): só saldo, custo, valor em estoque e o cartão Limites e local
+  const numeros: [string, string][] = vindoDoEstoque
+    ? [
+        ['Saldo', `${p.estoque_atual} ${p.unidade_medida}`],
+        ['Custo unitário', brl(p.preco_custo ?? 0)],
+        ['Valor em estoque', brl((p.preco_custo ?? 0) * p.estoque_atual)],
+      ]
+    : ehProduto
     ? [
         ['Estoque atual', p.controle_estoque ? `${p.estoque_atual} ${p.unidade_medida}` : 'Não controlado'],
         ['Preço de venda', brl(p.preco_venda)],
@@ -93,7 +100,7 @@ export function ProdutoPage({ product: p, fornecedor, vindoDoEstoque }: { produc
       </div>
 
       <div className="space-y-4">
-        <div className={`grid grid-cols-2 ${numeros.length > 2 ? 'lg:grid-cols-4' : ''} gap-4`}>
+        <div className={`grid grid-cols-2 ${numeros.length === 3 ? 'lg:grid-cols-3' : numeros.length > 3 ? 'lg:grid-cols-4' : ''} gap-4`}>
           {numeros.map(([k, v]) => (
             <div key={k} className="app-card p-4 text-center">
               <span className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>{k}</span>
@@ -102,6 +109,18 @@ export function ProdutoPage({ product: p, fornecedor, vindoDoEstoque }: { produc
           ))}
         </div>
 
+        {vindoDoEstoque ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card titulo="Limites e local">
+              <Linhas itens={[
+                ['Estoque mínimo', `${p.estoque_minimo} ${p.unidade_medida}`],
+                ['Local no estoque', p.local_estoque],
+                ['Validade', dataBr(p.validade) ?? 'Não controlada'],
+                ['Prazo de reposição', p.prazo_reposicao_dias !== null ? `${p.prazo_reposicao_dias} dias` : null],
+              ]} />
+            </Card>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {ehProduto ? (
             <>
@@ -161,6 +180,7 @@ export function ProdutoPage({ product: p, fornecedor, vindoDoEstoque }: { produc
             ]} />
           </Card>
         </div>
+        )}
       </div>
 
       {dialogo}

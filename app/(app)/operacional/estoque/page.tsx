@@ -24,7 +24,7 @@ export default async function EstoquePage() {
 
   return (
     <div className="w-full">
-      <EstoqueClient produtos={produtos} movimentos={movimentos} companyId={companyId} />
+      <EstoqueClient produtos={produtos} movimentos={movimentos} />
     </div>
   )
 }

@@ -8,6 +8,8 @@ export type ProdutoComEstoque = {
   estoque_minimo: number
   unidade_medida: string
   preco_custo: number | null
+  marca: string | null
+  foto_url: string | null
 }
 
 // Saldos — só produtos (não serviço) com controle de estoque ligado
@@ -15,7 +17,7 @@ export async function getProdutosComEstoque(companyId: string): Promise<ProdutoC
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('products')
-    .select('id, nome, sku, estoque_atual, estoque_minimo, unidade_medida, preco_custo')
+    .select('id, nome, sku, estoque_atual, estoque_minimo, unidade_medida, preco_custo, marca, foto_url')
     .eq('company_id', companyId)
     .eq('tipo', 'produto')
     .eq('controle_estoque', true)
@@ -34,19 +36,31 @@ export type Movimento = {
   motivo: string | null
   origem: 'pedido_compra' | 'pedido_venda' | 'ajuste'
   origem_id: string | null
+  criado_por: string | null
   created_at: string
-  produto?: { nome: string } | null
+  produto?: { nome: string; unidade_medida: string } | null
+  /** Nome de quem registrou (perfil de criado_por) */
+  responsavel?: string | null
 }
 
 export async function getMovimentos(companyId: string): Promise<Movimento[]> {
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('stock_movements')
-    .select('*, produto:products(nome)')
+    .select('*, produto:products(nome, unidade_medida)')
     .eq('company_id', companyId)
     .order('created_at', { ascending: false })
     .limit(200)
 
   if (error) return []
-  return (data ?? []) as Movimento[]
+  const movs = (data ?? []) as Movimento[]
+
+  // Quem registrou: nome do perfil (acertos manuais guardam criado_por)
+  const ids = [...new Set(movs.map((m) => m.criado_por).filter((x): x is string => !!x))]
+  if (ids.length) {
+    const { data: perfis } = await admin.from('profiles').select('id, name').in('id', ids)
+    const nomes = new Map((perfis ?? []).map((p: { id: string; name: string | null }) => [p.id, p.name]))
+    for (const m of movs) m.responsavel = m.criado_por ? nomes.get(m.criado_por) ?? null : null
+  }
+  return movs
 }
