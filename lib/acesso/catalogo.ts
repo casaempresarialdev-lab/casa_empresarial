@@ -118,6 +118,7 @@ export const MODULOS: ModuloAcesso[] = [
     itens: [
       { key: 'marketing.dashboard', label: 'Dashboard', href: '/marketing', exato: true, dashboard: true },
       { key: 'marketing.crm', label: 'CRM', href: '/marketing/crm' },
+      { key: 'marketing.gestao-clientes', label: 'Gestão de clientes', href: '/marketing/gestao-clientes' },
       { key: 'marketing.calendario', label: 'Calendário Editorial', href: '/marketing/calendario' },
       { key: 'marketing.campanhas', label: 'Campanhas e Promoções', href: '/marketing/campanhas' },
       { key: 'marketing.bancomidia', label: 'Banco de Mídia', href: '/marketing/banco-de-midia' },
