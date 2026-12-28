@@ -90,7 +90,7 @@ export async function createContactAction(companyId: string, formData: FormData)
   if (fotoFile && fotoFile.size > 0) await uploadFoto(admin, companyId, inserted.id, fotoFile)
 
   revalidatePath('/operacional/contatos')
-  return { success: true }
+  return { success: true, id: inserted.id as string }
 }
 
 export async function updateContactAction(contactId: string, formData: FormData) {
@@ -114,6 +114,7 @@ export async function updateContactAction(contactId: string, formData: FormData)
   if (fotoFile && fotoFile.size > 0) await uploadFoto(admin, existing.company_id, contactId, fotoFile)
 
   revalidatePath('/operacional/contatos')
+  revalidatePath(`/operacional/contatos/${contactId}`)
   return { success: true }
 }
 

@@ -1,20 +1,15 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import type { Contact, PedidoDoContato } from '../queries'
+import type { Contact, Endereco, PedidoDoContato } from '../queries'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
+import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { TABLE_HEAD_STYLE, TABLE_WRAPPER_CLASS, TH_CLASS, ROW_CLASS, ROW_STYLE } from '@/components/ui/table-styles'
+import { PAPEL_SELO, SeloContato, docMask } from '../components/contato-ui'
 
-function formatDoc(doc: string | null, tipo: 'PF' | 'PJ') {
-  if (!doc) return '—'
-  const d = doc.replace(/\D/g, '')
-  if (tipo === 'PF') {
-    if (d.length !== 11) return doc
-    return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
-  }
-  if (d.length !== 14) return doc
-  return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
-}
+// Página do contato (protótipo: "← Voltar para Contatos", foto, nome, papel, botão Editar,
+// números do topo, cards Contato, Endereço, Pagamento e Observações, e o histórico).
 
 function formatDate(iso: string) {
   const [y, m, d] = iso.slice(0, 10).split('-')
@@ -23,16 +18,6 @@ function formatDate(iso: string) {
 
 function formatBRL(v: number) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-}
-
-function Selo({ texto, fundo, cor }: { texto: string; fundo: string; cor: string }) {
-  return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap" style={{ backgroundColor: fundo, color: cor }}>{texto}</span>
-}
-
-const PAPEL_SELO: Record<Contact['papel'], { texto: string; fundo: string; cor: string }> = {
-  cliente: { texto: 'Cliente', fundo: '#DBEAFE', cor: '#1D4ED8' },
-  fornecedor: { texto: 'Fornecedor', fundo: '#FEF3C7', cor: '#B45309' },
-  ambos: { texto: 'Cliente e Fornecedor', fundo: '#F3F4F6', cor: '#6B7280' },
 }
 
 // Mesma paleta usada em pedidos-compra-client.tsx / pedidos-venda-client.tsx
@@ -51,6 +36,45 @@ const STATUS_VENDA: Record<string, { texto: string; fundo: string; cor: string }
   entregue: { texto: 'Entregue', fundo: '#DCFCE7', cor: '#15803D' },
   recusado: { texto: 'Recusado', fundo: '#FEE2E2', cor: '#B91C1C' },
   cancelado: { texto: 'Cancelado', fundo: '#FEE2E2', cor: '#B91C1C' },
+}
+// Pedidos que não contam no total movimentado
+const FORA_DO_TOTAL = new Set(['cancelado', 'recusado', 'orcamento'])
+
+const NI = 'Não informado'
+
+function Card({ titulo, children, className = '' }: { titulo: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`app-card p-5 ${className}`}>
+      <h2 className="font-bold mb-3" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>{titulo}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Linhas({ itens }: { itens: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(110px,170px)_1fr] gap-x-4 gap-y-2 text-sm">
+      {itens.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt style={{ color: 'var(--color-text-muted)' }}>{k}</dt>
+          <dd className="break-words min-w-0" style={{ color: 'var(--color-text-primary)' }}>{v || NI}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function linhasEndereco(e: Endereco | null): [string, React.ReactNode][] {
+  return [
+    ['Rua ou avenida', e?.logradouro],
+    ['Número', e?.numero],
+    ['Complemento', e?.complemento],
+    ['Bairro', e?.bairro],
+    ['Cidade', e?.cidade],
+    ['UF', e?.uf],
+    ['CEP', e?.cep],
+    ['Código IBGE', e?.codigo_ibge],
+  ]
 }
 
 // Produtos que já apareceram em algum pedido deste contato — calculado a partir do histórico,
@@ -74,253 +98,153 @@ interface Props {
   pedidosVenda: PedidoDoContato[]
 }
 
-export function ViewContato({ contact, pedidosCompra, pedidosVenda }: Props) {
+export function ViewContato({ contact: c, pedidosCompra, pedidosVenda }: Props) {
   const router = useRouter()
 
-  const sectionTitle: React.CSSProperties = {
-    color: 'var(--color-primary-darker)',
-    fontSize: '0.8rem',
-    fontWeight: 600,
-    marginBottom: 12,
-    paddingBottom: 6,
-    borderBottom: '1px solid var(--color-bg-surface)',
-  }
-
-  const fieldLabel: React.CSSProperties = {
-    color: 'var(--color-text-muted)',
-    fontSize: '0.7rem',
-    fontWeight: 500,
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-    marginBottom: 2,
-    display: 'block',
-  }
-
-  const fieldValue: React.CSSProperties = {
-    color: 'var(--color-text-primary)',
-    fontSize: '0.875rem',
-    fontWeight: 500,
-  }
-
-  const formatarEndereco = (e: typeof contact.endereco) => {
-    if (!e) return ''
-    return [
-      e.logradouro && `${e.logradouro}${e.numero ? ', ' + e.numero : ''}`,
-      e.complemento,
-      e.bairro,
-      e.cidade && `${e.cidade}${e.uf ? ' - ' + e.uf : ''}`,
-      e.cep && `CEP: ${e.cep}`,
-    ].filter(Boolean).join(' · ')
-  }
-  const enderecoFormatado = formatarEndereco(contact.endereco)
-  const enderecoEntregaFormatado = formatarEndereco(contact.endereco_entrega)
-
   const produtos = produtosRelacionados(pedidosCompra, pedidosVenda)
-
   const historico = [
     ...pedidosCompra.map((p) => ({ ...p, origem: 'compra' as const })),
     ...pedidosVenda.map((p) => ({ ...p, origem: 'venda' as const })),
   ].sort((a, b) => b.data.localeCompare(a.data))
+  const total = historico.filter((p) => !FORA_DO_TOTAL.has(p.status)).reduce((s, p) => s + (Number(p.valor_total) || 0), 0)
+
+  const subtitulo = [c.nome_fantasia, c.tipo === 'PF' ? 'Pessoa física' : 'Pessoa jurídica'].filter(Boolean).join(' · ')
+  const db = c.dados_bancarios
+  const tipoConta = db?.tipo_conta === 'corrente' ? 'Conta corrente' : db?.tipo_conta === 'poupanca' ? 'Conta poupança' : null
 
   return (
     <div>
-      {/* Cabeçalho */}
-      <div className="flex items-center gap-3 mb-6">
-        <button
-          onClick={() => router.push('/operacional/contatos')}
-          className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-          style={{ color: 'var(--color-text-muted)' }}
-        >
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M11 14L6 9l5-5" />
-          </svg>
-        </button>
-        {contact.foto_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={contact.foto_url} alt="" className="w-12 h-12 rounded-full object-cover shrink-0 border" style={{ borderColor: 'var(--color-bg-surface)' }} />
-        ) : (
-          <div className="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--color-bg-surface)', color: 'var(--color-text-muted)' }}>
-            <Icon name={contact.tipo === 'PJ' ? 'briefcase' : 'user'} size={20} />
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-6">
+        <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Contatos</h1>
+        <Breadcrumb current={c.nome} />
+      </div>
+
+      <button type="button" onClick={() => router.push('/operacional/contatos')} className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--color-text-secondary)' }}>
+        <Icon name="chevron-left" size={14} /> Voltar para <b>Contatos</b>
+      </button>
+
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3 min-w-0">
+          {c.foto_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={c.foto_url} alt="" className="w-14 h-14 rounded-full object-cover shrink-0 border" style={{ borderColor: 'var(--color-bg-surface)' }} />
+          ) : (
+            <span className="w-14 h-14 rounded-full flex items-center justify-center shrink-0 text-xl font-bold" style={{ backgroundColor: 'var(--color-brand-light)', color: 'var(--color-brand)' }} aria-hidden="true">
+              {(c.nome.trim()[0] ?? '?').toUpperCase()}
+            </span>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-2xl font-extrabold break-words" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>{c.nome}</h2>
+            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{subtitulo}</p>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              <SeloContato {...PAPEL_SELO[c.papel]} />
+            </div>
           </div>
-        )}
-        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>
-            {contact.nome}
-          </h1>
-          {contact.nome_fantasia && <span className="text-sm" style={{ color: 'var(--color-text-muted)' }}>{contact.nome_fantasia}</span>}
-          <Selo {...PAPEL_SELO[contact.papel]} />
-          <Breadcrumb />
         </div>
+        <Button type="button" variant="secondary" onClick={() => router.push(`/operacional/contatos/${c.id}/editar`)}>Editar</Button>
       </div>
 
       <div className="space-y-4">
-        {/* Dados principais */}
-        <div className="app-card p-6">
-          <p style={sectionTitle}>Dados do Contato</p>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-            <div>
-              <span style={fieldLabel}>{contact.tipo === 'PF' ? 'CPF' : 'CNPJ'}</span>
-              <span style={fieldValue}>{formatDoc(contact.cpf_cnpj, contact.tipo)}</span>
+        <div className="grid grid-cols-2 gap-4">
+          {([['Total movimentado', formatBRL(total)], [c.tipo === 'PF' ? 'CPF' : 'CNPJ', docMask(c.cpf_cnpj, c.tipo) ?? '—']] as const).map(([k, v]) => (
+            <div key={k} className="app-card p-4 text-center">
+              <span className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>{k}</span>
+              <span className="text-xl font-bold break-words" style={{ color: 'var(--color-text-primary)' }}>{v}</span>
             </div>
-            <div>
-              <span style={fieldLabel}>{contact.tipo === 'PF' ? 'Nascimento' : 'Abertura'}</span>
-              <span style={fieldValue}>{contact.data_nascimento_abertura ? formatDate(contact.data_nascimento_abertura) : '—'}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>Telefone</span>
-              <span style={fieldValue}>{contact.telefone ?? '—'}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>WhatsApp</span>
-              <span style={fieldValue}>{contact.whatsapp ?? '—'}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>E-mail</span>
-              <span style={fieldValue}>{contact.email ?? '—'}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>E-mail para notas</span>
-              <span style={fieldValue}>{contact.email_notas ?? '—'}</span>
-            </div>
-            {contact.site && (
-              <div>
-                <span style={fieldLabel}>Site</span>
-                <span style={fieldValue}>{contact.site}</span>
-              </div>
-            )}
-            {(contact.pessoa_contato || contact.cargo_contato) && (
-              <div>
-                <span style={fieldLabel}>Pessoa de contato</span>
-                <span style={fieldValue}>{[contact.pessoa_contato, contact.cargo_contato].filter(Boolean).join(' · ')}</span>
-              </div>
-            )}
-            {enderecoFormatado && (
-              <div className="col-span-2">
-                <span style={fieldLabel}>Endereço</span>
-                <span style={fieldValue}>{enderecoFormatado}</span>
-              </div>
-            )}
-            {enderecoEntregaFormatado && (
-              <div className="col-span-2">
-                <span style={fieldLabel}>Endereço de entrega</span>
-                <span style={fieldValue}>{enderecoEntregaFormatado}</span>
-              </div>
-            )}
-            {(contact.pix || contact.dados_bancarios) && (
-              <div className="col-span-2">
-                <span style={fieldLabel}>Dados financeiros</span>
-                <span style={fieldValue}>
-                  {[
-                    contact.pix && `PIX: ${contact.pix}`,
-                    contact.dados_bancarios?.banco && `${contact.dados_bancarios.banco} · ag. ${contact.dados_bancarios.agencia ?? '—'} · cc ${contact.dados_bancarios.conta ?? '—'}`,
-                  ].filter(Boolean).join(' · ') || '—'}
-                </span>
-              </div>
-            )}
-            {contact.como_conheceu && (
-              <div className="col-span-2">
-                <span style={fieldLabel}>Como conheceu</span>
-                <span style={fieldValue}>{contact.como_conheceu}</span>
-              </div>
-            )}
-            {contact.observacao && (
-              <div className="col-span-2">
-                <span style={fieldLabel}>Observação</span>
-                <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>{contact.observacao}</p>
-              </div>
-            )}
-            {contact.tags && contact.tags.length > 0 && (
-              <div className="col-span-2">
-                <span style={fieldLabel}>Tags</span>
-                <div className="flex flex-wrap gap-1.5 mt-1">
-                  {contact.tags.map(tag => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium"
-                      style={{ backgroundColor: 'var(--color-bg-surface)', color: 'var(--color-text-secondary)' }}
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="col-span-2">
-              <span style={fieldLabel}>Autorização LGPD</span>
-              <span style={fieldValue}>{contact.lgpd_autorizado ? 'Autorizou o uso dos dados' : 'Não autorizado'}</span>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Produtos relacionados */}
-        <div className="app-card p-6">
-          <p style={sectionTitle}>Produtos Relacionados</p>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card titulo="Contato">
+            <Linhas itens={[
+              ['E-mail', c.email],
+              ['E-mail para notas', c.email_notas],
+              ['Telefone', c.telefone],
+              ['WhatsApp', c.whatsapp],
+              ['Site ou Instagram', c.site],
+              ...(c.tipo === 'PJ' ? [['Pessoa de contato', c.pessoa_contato], ['Cargo', c.cargo_contato]] as [string, React.ReactNode][] : []),
+              [c.tipo === 'PF' ? 'Nascimento' : 'Abertura', c.data_nascimento_abertura ? formatDate(c.data_nascimento_abertura) : null],
+            ]} />
+          </Card>
+
+          <Card titulo="Endereço">
+            <Linhas itens={linhasEndereco(c.endereco)} />
+            {c.endereco_entrega && (
+              <>
+                <p className="text-sm font-semibold mt-4 mb-2" style={{ color: 'var(--color-text-primary)' }}>Endereço de entrega</p>
+                <Linhas itens={linhasEndereco(c.endereco_entrega)} />
+              </>
+            )}
+          </Card>
+
+          <Card titulo="Pagamento">
+            <Linhas itens={[
+              ['Chave PIX', c.pix],
+              ['Banco', db?.banco],
+              ['Agência', db?.agencia],
+              ['Conta', db?.conta],
+              ['Tipo de conta', tipoConta],
+            ]} />
+          </Card>
+
+          <Card titulo="Observações">
+            <Linhas itens={[
+              ['Etiquetas', c.tags?.length ? c.tags.join(', ') : null],
+              ['Como conheceu', c.como_conheceu],
+              ['Comunicação', c.lgpd_autorizado ? 'Autorizou e-mail e WhatsApp' : 'Sem autorização registrada'],
+              ['Observações internas', c.observacao ? <span className="whitespace-pre-line">{c.observacao}</span> : null],
+            ]} />
+          </Card>
+        </div>
+
+        <Card titulo="Produtos relacionados">
           {produtos.length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Nenhum produto ainda — aparece aqui automaticamente quando esse contato entrar em um Pedido de Compra ou de Venda.</p>
+            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Nenhum produto ainda. Aparece aqui quando este contato entrar em um pedido de compra ou de venda.</p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {produtos.map((p) => (
-                <span
-                  key={p.nome}
-                  className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
-                  style={{ backgroundColor: 'var(--color-bg-surface)', color: 'var(--color-text-secondary)' }}
-                >
+                <span key={p.nome} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium" style={{ backgroundColor: 'var(--color-bg-surface)', color: 'var(--color-text-secondary)' }}>
                   {p.nome}{p.vezes > 1 ? ` · ${p.vezes}x` : ''}
                 </span>
               ))}
             </div>
           )}
-        </div>
+        </Card>
 
-        {/* Histórico de pedidos */}
-        <div className="app-card p-6">
-          <p style={sectionTitle}>Histórico de Pedidos</p>
+        <Card titulo="Histórico de compras e vendas">
           {historico.length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Nenhum pedido de compra ou de venda com este contato ainda.</p>
+            <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Sem movimentações ainda.</p>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {historico.map((p) => {
-                const selo = p.origem === 'compra' ? STATUS_COMPRA[p.status] : STATUS_VENDA[p.status]
-                const href = p.origem === 'compra' ? `/operacional/pedidos-compra/${p.id}` : `/operacional/pedidos-venda/${p.id}`
-                return (
-                  <li key={`${p.origem}-${p.id}`}>
-                    <button
-                      onClick={() => router.push(href)}
-                      className="w-full flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left hover:bg-gray-50/70 transition-colors"
-                      style={{ borderColor: 'var(--color-card-border)' }}
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-sm" style={{ color: 'var(--color-text-primary)' }}>
-                          {p.origem === 'compra' ? 'Pedido de Compra' : 'Pedido de Venda'} #{String(p.numero).padStart(3, '0')}
-                        </p>
-                        <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{formatDate(p.data)}</p>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="text-sm font-semibold tabular-nums" style={{ color: 'var(--color-text-primary)' }}>{formatBRL(p.valor_total)}</span>
-                        {selo && <Selo {...selo} />}
-                      </div>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
+            <div className={TABLE_WRAPPER_CLASS}>
+              <table className="w-full text-sm">
+                <thead style={TABLE_HEAD_STYLE}>
+                  <tr>
+                    <th className={TH_CLASS}>Data</th>
+                    <th className={TH_CLASS}>Descrição</th>
+                    <th className={`${TH_CLASS} text-right`}>Valor</th>
+                    <th className={TH_CLASS}>Situação</th>
+                    <th className={TH_CLASS}><span className="sr-only">Abrir</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historico.map((p) => {
+                    const selo = p.origem === 'compra' ? STATUS_COMPRA[p.status] : STATUS_VENDA[p.status]
+                    const href = p.origem === 'compra' ? `/operacional/pedidos-compra/${p.id}` : `/operacional/pedidos-venda/${p.id}`
+                    return (
+                      <tr key={`${p.origem}-${p.id}`} className={`${ROW_CLASS} cursor-pointer`} style={ROW_STYLE} onClick={() => router.push(href)}>
+                        <td className="px-4 py-3 whitespace-nowrap">{formatDate(p.data)}</td>
+                        <td className="px-4 py-3">{p.origem === 'compra' ? 'Pedido de compra' : 'Pedido de venda'} #{String(p.numero).padStart(3, '0')}</td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap font-semibold tabular-nums">{formatBRL(Number(p.valor_total) || 0)}</td>
+                        <td className="px-4 py-3">{selo ? <SeloContato {...selo} /> : p.status}</td>
+                        <td className="px-2 py-3 text-right" style={{ color: 'var(--color-text-muted)' }}><Icon name="chevron-right" size={16} /></td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
-        </div>
-
-        {/* Metadados */}
-        <div className="app-card p-6">
-          <p style={sectionTitle}>Informações do Cadastro</p>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-            <div>
-              <span style={fieldLabel}>Criado em</span>
-              <span style={fieldValue}>{formatDate(contact.created_at)}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>Atualizado em</span>
-              <span style={fieldValue}>{formatDate(contact.updated_at)}</span>
-            </div>
-          </div>
-        </div>
+        </Card>
       </div>
     </div>
   )

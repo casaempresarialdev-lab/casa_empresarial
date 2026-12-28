@@ -22,7 +22,7 @@ export default async function ContatosPage() {
 
   return (
     <div className="w-full">
-      <ContatosClient contacts={contacts} companyId={companyId} />
+      <ContatosClient contacts={contacts} />
     </div>
   )
 }
