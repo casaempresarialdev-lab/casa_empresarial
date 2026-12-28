@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
+import { Icon } from '@/components/ui/icon'
 import { AddButton } from '@/components/ui/add-button'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { SearchField } from '@/components/ui/filter-select'
@@ -125,7 +126,7 @@ export function CrmClient({ leads, proximasReunioes, companyId, secao: secaoInic
         </div>
 
         {secao === 'kanban' ? (
-          <div className="app-card p-5 flex flex-col gap-4 flex-1">
+          <div className="flex flex-col gap-4 flex-1 pt-2">
             <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
               Cada cartão é um lead em aberto. Clique no lead para abrir. A etapa muda na edição do lead e ao agendar ou cancelar reuniões na Agenda.
             </p>
@@ -134,31 +135,38 @@ export function CrmClient({ leads, proximasReunioes, companyId, secao: secaoInic
                 {ETAPAS_FUNIL.map((etapa, n) => {
                   const cards = leads.filter((l) => l.etapa === etapa.key)
                   return (
-                    <section key={etapa.key} aria-label={etapa.label} className="flex flex-col rounded-xl flex-1 min-w-[220px]" style={{ backgroundColor: 'color-mix(in srgb, var(--color-brand) 10%, transparent)' }}>
-                      <header className="flex items-center gap-2 px-3 pt-3 pb-2">
-                        <h3 className="text-xs font-bold flex-1" style={{ color: 'var(--color-brand)' }}>{n + 1}. {etapa.label}</h3>
-                        <span className="text-xs rounded-full px-1.5 py-0.5 font-semibold shrink-0" style={{ backgroundColor: 'color-mix(in srgb, var(--color-brand) 15%, transparent)', color: 'var(--color-brand)' }}>{cards.length}</span>
+                    <section key={etapa.key} aria-label={etapa.label} className="flex flex-col gap-3 rounded-2xl bg-white p-3 flex-1 min-w-[220px]" style={{ boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
+                      <header className="flex items-start justify-between gap-2">
+                        <h3 className="text-sm font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>{n + 1}. {etapa.label}</h3>
+                        <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold shrink-0" style={{ backgroundColor: '#F3F4F6', color: 'var(--color-text-secondary)' }}>{cards.length}</span>
                       </header>
-                      <div className="flex flex-col gap-2 px-2 pb-3 flex-1 min-h-[96px]">
-                        {cards.length === 0 && (
-                          <p className="text-xs text-center px-2 py-6 rounded-lg border-2 border-dashed" style={{ borderColor: 'color-mix(in srgb, var(--color-brand) 35%, transparent)', color: 'var(--color-text-muted)' }}>
+                      {cards.length === 0 ? (
+                        <div className="flex flex-col gap-2">
+                          <div className="flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed py-6" style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-muted)' }}>
+                            <Icon name="inbox" size={26} />
+                            <span className="text-sm">Vazio</span>
+                          </div>
+                          <p className="rounded-xl border-2 border-dashed px-2 py-3 text-center text-xs" style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-muted)' }}>
                             Nada nesta etapa
                           </p>
-                        )}
-                        {cards.map((l) => (
-                          <button
-                            key={l.id}
-                            type="button"
-                            onClick={() => abrir(l)}
-                            className="rounded-lg border bg-white p-3 flex flex-col gap-1 text-left cursor-pointer hover:bg-gray-50"
-                            style={{ borderColor: 'var(--color-card-border)', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}
-                          >
-                            <span className="text-sm font-bold truncate" style={{ color: 'var(--color-text-primary)' }}>{l.nome}</span>
-                            <span className="text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>{l.empresa || 'sem empresa'}</span>
-                            <span className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>{reuniaoTxt(l)} · {origemTexto(l.origem, l.origem_outro)}</span>
-                          </button>
-                        ))}
-                      </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          {cards.map((l) => (
+                            <button
+                              key={l.id}
+                              type="button"
+                              onClick={() => abrir(l)}
+                              className="rounded-xl border bg-white p-3 flex flex-col gap-1 text-left cursor-pointer hover:bg-gray-50"
+                              style={{ borderColor: 'var(--color-card-border)' }}
+                            >
+                              <span className="text-sm font-bold break-words" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>{l.nome}</span>
+                              <span className="text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>{l.empresa || 'sem empresa'}</span>
+                              <span className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>{reuniaoTxt(l)} · {origemTexto(l.origem, l.origem_outro)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </section>
                   )
                 })}
