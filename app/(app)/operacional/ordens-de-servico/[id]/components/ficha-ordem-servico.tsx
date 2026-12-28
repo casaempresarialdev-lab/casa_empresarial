@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { Accordion } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Icon } from '@/components/ui/icon'
 import { toast } from '@/lib/toast'
 import {
-  agendarServicoAction, aprovarClienteAction, avancarEtapaPersonalizadaAction, concluirExecucaoAction, emitirPropostaAction,
+  agendarServicoAction, aprovarClienteAction, deleteServiceOrderAction, avancarEtapaPersonalizadaAction, concluirExecucaoAction, emitirPropostaAction,
   enviarPropostaEmailAction,
 } from '../../actions'
 import {
@@ -81,6 +82,18 @@ export function FichaOrdemServico({ order, etapas, companyId, pedidoVenda, empre
   const [enviando, setEnviando] = useState(false)
   const [enviandoEmail, setEnviandoEmail] = useState(false)
   const [modeloId, setModeloId] = useState(order.proposal_template_id ?? '')
+  const [excluirAberto, setExcluirAberto] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
+
+  async function confirmarExclusao() {
+    setExcluindo(true)
+    const r = await deleteServiceOrderAction(order.id, companyId)
+    setExcluindo(false)
+    if ('error' in r && r.error) { toast.error(r.error); return }
+    toast(`Ordem ${numOrdem(order.numero)} excluída.`)
+    router.push('/operacional/ordens-de-servico')
+    router.refresh()
+  }
 
   const colunas = etapas.filter((e) => e.ativo || e.key === order.etapa)
   const etapaAtual = etapas.find((e) => e.key === order.etapa)
@@ -175,6 +188,7 @@ export function FichaOrdemServico({ order, etapas, companyId, pedidoVenda, empre
           {order.cancelada
             ? <Button type="button" onClick={() => reativar(order)} loading={processando === order.id}>Reativar</Button>
             : <Button type="button" variant="danger" onClick={() => pedirCancelamento(order)} disabled={processando === order.id}>Cancelar</Button>}
+          <Button type="button" variant="ghost" onClick={() => setExcluirAberto(true)}>Excluir</Button>
         </div>
       </div>
 
@@ -363,6 +377,16 @@ export function FichaOrdemServico({ order, etapas, companyId, pedidoVenda, empre
       </div>
 
       {dialogo}
+
+      <ConfirmDialog
+        open={excluirAberto}
+        onClose={() => { if (!excluindo) setExcluirAberto(false) }}
+        onConfirm={confirmarExclusao}
+        loading={excluindo}
+        title="Excluir ordem de serviço"
+        confirmLabel="Excluir"
+        message={<p>Excluir a ordem <strong>{numOrdem(order.numero)}</strong>? O pedido de venda ligado a ela também é apagado.</p>}
+      />
     </>
   )
 }

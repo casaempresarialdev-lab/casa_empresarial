@@ -45,6 +45,16 @@ export const DEF_ORDENS_SERVICO: DefProcesso = {
   },
 }
 
+/** "Objetivo" de cada coluna do quadro (textos do protótipo). Etapa própria da empresa: controle interno. */
+export const OBJETIVO_ETAPA: Record<string, string> = {
+  [ETAPA_PROPOSTA]: 'envio de proposta',
+  [ETAPA_APROVACAO_CLIENTE]: 'cliente aprova',
+  [ETAPA_AGENDAR]: 'marcar data de execução',
+  [ETAPA_EXECUCAO]: 'marcar início e fim do serviço',
+  [ETAPA_FINAL]: 'feedback do cliente e observações',
+}
+export const objetivoEtapa = (key: string) => OBJETIVO_ETAPA[key] ?? 'controle interno da empresa'
+
 export const temEtapaAtiva = (etapas: Etapa[]) => temAtiva(DEF_ORDENS_SERVICO, etapas)
 export const montarEtapas = (salvas: unknown) => montarEtapasDe(DEF_ORDENS_SERVICO, salvas)
 export const paraSalvar = (etapas: Etapa[]) => paraSalvarDe(DEF_ORDENS_SERVICO, etapas)
