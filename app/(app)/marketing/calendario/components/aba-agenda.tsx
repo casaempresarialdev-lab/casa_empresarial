@@ -115,7 +115,8 @@ export function AbaAgenda({ conteudos, companyId, diaInicial }: Props) {
         <FormPublicacao key={form.pub.id} companyId={companyId} publicacao={form.pub} onSalvo={salvoPub} onCancel={fechar} />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
+      {/* Como no protótipo: calendário na largura toda e a lista do dia logo abaixo */}
+      <div className="flex flex-col gap-4">
         {/* Calendário do mês */}
         <div className="app-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
