@@ -128,6 +128,10 @@ export function EditorProposta({ companyId, template, empresa }: Props) {
         <Breadcrumb current={template?.nome} />
       </div>
 
+      <button type="button" onClick={() => router.push('/operacional/propostas')} className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--color-text-secondary)' }}>
+        <Icon name="chevron-left" size={14} /> Voltar para <b>Proposta</b>
+      </button>
+
       <div className="app-card p-6 flex flex-col gap-5">
         <div className="flex flex-wrap items-end gap-3 justify-between">
           <div className="flex-1 min-w-[240px]">
