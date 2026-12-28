@@ -87,18 +87,17 @@ export function PDVClient({ companyId, cashSession, products, esperado }: Props)
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--color-bg-default)' }}>
-      {/* Header do PDV */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-6 py-3 border-b shrink-0" style={{ borderColor: 'var(--color-bg-surface)', backgroundColor: 'white' }}>
-        <div>
-          <h1 className="text-lg font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>
-            Frente de Caixa
-          </h1>
-          <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-            Caixa aberto às {new Date(cashSession.opened_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-            {cashSession.operador ? ` · ${cashSession.operador}` : ''}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Cabeçalho do PDV (protótipo): uma linha, preso no topo; à direita o menu Caixa e Voltar ao sistema */}
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 md:px-6 py-3 border-b shrink-0" style={{ borderColor: 'var(--color-bg-surface)', backgroundColor: 'white' }}>
+        <h1 className="text-lg font-bold" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>
+          Frente de caixa
+        </h1>
+        <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
+          Caixa aberto às {new Date(cashSession.opened_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+          {cashSession.operador ? ` · ${cashSession.operador}` : ''}
+          {' · '}{new Date().toLocaleDateString('pt-BR')}
+        </p>
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
           <MenuCaixa aberta={acaoCaixa} onEscolher={setAcaoCaixa} />
           <Link
             href="/operacional/caixa"
