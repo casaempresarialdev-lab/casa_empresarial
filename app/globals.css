@@ -400,3 +400,14 @@ input.campo-data::-webkit-calendar-picker-indicator {
   .ponto-onda { animation: none; opacity: 0; }
   .ponto-scan { animation: none; opacity: 0; }
 }
+
+/* Nota do PDV (frente-de-caixa/components/comprovante.tsx): na tela fica escondida; na impressão é a única
+   coisa que aparece, em 80 mm no topo da folha (uma folha só, sem botões nem a tela de venda) */
+#recibo-impressao { display: none; }
+@media print {
+  body:has(#recibo-impressao) > *:not(#recibo-impressao) { display: none !important; }
+  body:has(#recibo-impressao) { background: #fff !important; margin: 0; padding: 0; }
+  #recibo-impressao { display: block; width: 80mm; padding: 4mm; font-family: Arial, sans-serif; color: #000; }
+  #recibo-impressao img { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @page { margin: 6mm; }
+}

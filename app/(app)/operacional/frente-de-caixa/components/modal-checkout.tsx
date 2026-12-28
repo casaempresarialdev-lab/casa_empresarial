@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/modal'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { createPdvSaleAction, type PdvSaleItem } from '../actions'
-import { Comprovante } from './comprovante'
+import { Comprovante, type EmpresaRecibo } from './comprovante'
 
 interface Props {
   open: boolean
@@ -13,6 +13,8 @@ interface Props {
   companyId: string
   itens: PdvSaleItem[]
   subtotal: number
+  empresa: EmpresaRecibo
+  operador: string | null
   onComplete: () => void
 }
 
@@ -28,14 +30,14 @@ function formatBRL(val: number) {
   return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
-export function ModalCheckout({ open, onClose, companyId, itens, subtotal, onComplete }: Props) {
+export function ModalCheckout({ open, onClose, companyId, itens, subtotal, empresa, operador, onComplete }: Props) {
   const [clienteNome, setClienteNome] = useState('')
   const [desconto, setDesconto] = useState('')
   const [formaPagamento, setFormaPagamento] = useState('')
   const [valorRecebido, setValorRecebido] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [vendaConcluida, setVendaConcluida] = useState<{ total: number; troco: number } | null>(null)
+  const [vendaConcluida, setVendaConcluida] = useState<{ total: number; troco: number; quando: Date } | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -65,7 +67,7 @@ export function ModalCheckout({ open, onClose, companyId, itens, subtotal, onCom
     setLoading(false)
 
     if ('error' in result) { setError(result.error ?? 'Erro ao finalizar venda.'); return }
-    setVendaConcluida({ total: result.total ?? total, troco: result.troco ?? troco })
+    setVendaConcluida({ total: result.total ?? total, troco: result.troco ?? troco, quando: new Date() })
   }
 
   function handleFechar() {
@@ -83,7 +85,11 @@ export function ModalCheckout({ open, onClose, companyId, itens, subtotal, onCom
           total={vendaConcluida.total}
           formaPagamento={formaPagamento}
           troco={vendaConcluida.troco}
+          recebido={formaPagamento === 'dinheiro' && recebidoVal > 0 ? recebidoVal : null}
           clienteNome={clienteNome}
+          empresa={empresa}
+          operador={operador}
+          quando={vendaConcluida.quando}
         />
         <div className="flex gap-3 justify-end pt-4">
           <Button variant="secondary" onClick={() => window.print()}>Imprimir</Button>

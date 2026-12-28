@@ -8,12 +8,14 @@ import { ModalCheckout } from './modal-checkout'
 import Link from 'next/link'
 import { FormularioCaixa, MenuCaixa, type AcaoCaixa } from './formulario-caixa'
 import type { CashSession, PdvProduct } from '../queries'
+import type { EmpresaRecibo } from './comprovante'
 import type { PdvSaleItem } from '../actions'
 
 interface Props {
   companyId: string
   cashSession: CashSession
   products: PdvProduct[]
+  empresa: EmpresaRecibo
   /** Dinheiro que deveria estar na gaveta agora (para as ações do caixa) */
   esperado: number
 }
@@ -22,7 +24,7 @@ function formatBRL(val: number) {
   return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
-export function PDVClient({ companyId, cashSession, products, esperado }: Props) {
+export function PDVClient({ companyId, cashSession, products, empresa, esperado }: Props) {
   const router = useRouter()
   const [busca, setBusca] = useState('')
   const [carrinho, setCarrinho] = useState<PdvSaleItem[]>([])
@@ -234,6 +236,8 @@ export function PDVClient({ companyId, cashSession, products, esperado }: Props)
         companyId={companyId}
         itens={carrinho}
         subtotal={subtotal}
+        empresa={empresa}
+        operador={cashSession.operador}
         onComplete={handleSaleComplete}
       />
     </div>
