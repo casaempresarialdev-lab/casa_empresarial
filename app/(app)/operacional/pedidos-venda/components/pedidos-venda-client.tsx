@@ -4,107 +4,81 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
 import { AddButton } from '@/components/ui/add-button'
+import { ActionMenu } from '@/components/ui/action-menu'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FilterResult, FilterSelect, SearchField } from '@/components/ui/filter-select'
-import { ListEmpty, ListItem } from '@/components/ui/list-item'
+import { TABLE_HEAD_STYLE, TABLE_WRAPPER_CLASS, TH_CLASS, ROW_CLASS, ROW_STYLE } from '@/components/ui/table-styles'
 import { toast } from '@/lib/toast'
-import { deleteSaleOrderAction, updateSaleOrderStatusAction } from '../actions'
+import { deleteSaleOrderAction } from '../actions'
 import type { SaleOrder } from '../queries'
-import { ModalPedidoVenda } from './modal-pedido-venda'
+import { FORMA_LABELS, PROXIMA, STATUS_SELO, Selo, SeloPedido, brl, daOS, dataBr, faltando, inativo, numPedido, podeCancelar, podeReativar, useAcoesPedido } from './pv-ui'
 
-const STATUS_FLOW: Record<string, string> = { orcamento: 'confirmado', confirmado: 'em_producao', em_producao: 'enviado', enviado: 'entregue' }
-const STATUS_NEXT_LABEL: Record<string, string> = { orcamento: 'Confirmar', confirmado: 'Em produção', em_producao: 'Enviar', enviado: 'Marcar entregue' }
-const STATUS_SELO: Record<string, { texto: string; fundo: string; cor: string }> = {
-  orcamento: { texto: 'Orçamento', fundo: '#F3F4F6', cor: '#6B7280' },
-  confirmado: { texto: 'Confirmado', fundo: '#DBEAFE', cor: '#1D4ED8' },
-  em_producao: { texto: 'Em Produção', fundo: '#FEF3C7', cor: '#B45309' },
-  enviado: { texto: 'Enviado', fundo: '#F3E8FF', cor: '#7E22CE' },
-  entregue: { texto: 'Entregue', fundo: '#DCFCE7', cor: '#15803D' },
-  recusado: { texto: 'Recusado', fundo: '#FEE2E2', cor: '#B91C1C' },
-  cancelado: { texto: 'Cancelado', fundo: '#FEE2E2', cor: '#B91C1C' },
-}
-const FORMA_LABELS: Record<string, string> = {
-  dinheiro: 'Dinheiro', pix: 'Pix', credito: 'Crédito', debito: 'Débito', boleto: 'Boleto', outro: 'Outro',
-}
 const FILTRO_STATUS = [
   { value: 'todos', label: 'Todos' },
-  { value: 'orcamento', label: 'Orçamento' },
-  { value: 'confirmado', label: 'Confirmado' },
-  { value: 'em_producao', label: 'Em Produção' },
-  { value: 'enviado', label: 'Enviado' },
-  { value: 'entregue', label: 'Entregue' },
-  { value: 'recusado', label: 'Recusado' },
-  { value: 'cancelado', label: 'Cancelado' },
+  ...(Object.keys(STATUS_SELO) as SaleOrder['status'][]).map((s) => ({ value: s, label: STATUS_SELO[s].texto })),
 ]
 
-function Selo({ texto, fundo, cor }: { texto: string; fundo: string; cor: string }) {
-  return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap" style={{ backgroundColor: fundo, color: cor }}>{texto}</span>
-}
-function formatBRL(val: number) {
-  return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-}
-function formatDate(d: string | null) {
-  if (!d) return '—'
-  const [y, m, day] = d.split('-')
-  return `${day}/${m}/${y}`
-}
+type Coluna = 'pedido' | 'data' | 'etapa' | 'valor'
 
 interface Props {
   orders: SaleOrder[]
-  contacts: { id: string; nome: string; tipo: string }[]
-  products: { id: string; nome: string; preco_venda: number | null; unidade_medida: string }[]
-  vendedores: { id: string; nome: string }[]
-  companyId: string
 }
 
-// Pedidos de venda a clientes — "Entregue" baixa o estoque e lança o recebimento no Fluxo de Caixa
-export function PedidosVendaClient({ orders, contacts, products, vendedores, companyId }: Props) {
+// Pedidos de venda a clientes. Protótipo: tabela com Pedido, Data, Etapa e Valor; a linha abre a
+// página do pedido. "Entregue" baixa o estoque e lança o recebimento no Fluxo de Caixa.
+// Pedido gerado por Ordem de Serviço abre a própria ordem (a edição é por lá).
+export function PedidosVendaClient({ orders }: Props) {
   const router = useRouter()
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingOrder, setEditingOrder] = useState<SaleOrder | null>(null)
+  const { avancar, recusar, pedirCancelamento, reativar, processando, dialogo } = useAcoesPedido()
   const [excluir, setExcluir] = useState<SaleOrder | null>(null)
   const [excluindo, setExcluindo] = useState(false)
-  const [avancandoId, setAvancandoId] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
-
-  const emAberto = orders.filter((o) => ['orcamento', 'confirmado', 'em_producao', 'enviado'].includes(o.status))
-  const entregues = orders.filter((o) => o.status === 'entregue')
-  const totalAtivos = orders.filter((o) => o.status !== 'cancelado').reduce((s, o) => s + o.valor_total, 0)
+  const [ordem, setOrdem] = useState<{ col: Coluna; asc: boolean }>({ col: 'pedido', asc: false })
 
   const q = busca.trim().toLowerCase()
-  const visiveis = orders
+  const filtrados = orders
     .filter((o) => filtro === 'todos' || o.status === filtro)
     .filter((o) => !q || (o.cliente?.nome ?? '').toLowerCase().includes(q) || String(o.numero).includes(q))
 
-  function abrirNovo() { setEditingOrder(null); setModalOpen(true) }
-  function abrirEdicao(o: SaleOrder) { setEditingOrder(o); setModalOpen(true) }
+  const chave = (o: SaleOrder): string | number =>
+    ordem.col === 'pedido' ? o.numero : ordem.col === 'data' ? o.data : ordem.col === 'etapa' ? STATUS_SELO[o.status].texto : o.valor_total
+  const visiveis = [...filtrados].sort((a, b) => {
+    const A = chave(a), B = chave(b)
+    return (A > B ? 1 : A < B ? -1 : 0) * (ordem.asc ? 1 : -1)
+  })
 
-  async function handleAvancar(o: SaleOrder) {
-    const next = STATUS_FLOW[o.status]
-    if (!next) return
-    setAvancandoId(o.id)
-    const r = await toast.promise(updateSaleOrderStatusAction(o.id, next), {
-      loading: 'Atualizando…',
-      success: next === 'entregue' ? `Pedido #${String(o.numero).padStart(3, '0')} entregue — estoque atualizado.` : `Pedido #${String(o.numero).padStart(3, '0')} atualizado.`,
-      error: 'Não foi possível atualizar o pedido.',
-    })
-    setAvancandoId(null)
-    if (!('error' in r)) router.refresh()
+  function ordenar(col: Coluna) {
+    setOrdem((o) => ({ col, asc: o.col === col ? !o.asc : true }))
   }
+
+  const abrir = (o: SaleOrder) => router.push(daOS(o) ? `/operacional/ordens-de-servico/${o.service_order_id}` : `/operacional/pedidos-venda/${o.id}`)
 
   async function confirmarExclusao() {
     if (!excluir) return
     setExcluindo(true)
-    const r = await toast.promise(deleteSaleOrderAction(excluir.id), {
-      loading: 'Excluindo…',
-      success: `Pedido #${String(excluir.numero).padStart(3, '0')} excluído.`,
-      error: 'Não foi possível excluir o pedido.',
-    })
+    const r = await deleteSaleOrderAction(excluir.id)
     setExcluindo(false)
+    const n = numPedido(excluir.numero)
     setExcluir(null)
-    if (!('error' in r)) router.refresh()
+    if ('error' in r && r.error) { toast.error(r.error); return }
+    toast(`Pedido ${n} excluído.`)
+    router.refresh()
   }
+
+  function Th({ col, children, direita }: { col: Coluna; children: React.ReactNode; direita?: boolean }) {
+    const ativo = ordem.col === col
+    return (
+      <th className={`${TH_CLASS} ${direita ? 'text-right' : ''}`} aria-sort={ativo ? (ordem.asc ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" onClick={() => ordenar(col)} className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--color-brand)]">
+          {children}
+          <span aria-hidden="true" style={{ opacity: ativo ? 1 : 0.4 }}>{ativo && !ordem.asc ? '▼' : '▲'}</span>
+        </button>
+      </th>
+    )
+  }
+
+  const filtrando = !!busca || filtro !== 'todos'
 
   return (
     <>
@@ -113,68 +87,90 @@ export function PedidosVendaClient({ orders, contacts, products, vendedores, com
         <Breadcrumb />
       </div>
 
-
       <div className="app-card p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
             {orders.length} {orders.length === 1 ? 'pedido' : 'pedidos'}
           </p>
-          <AddButton onClick={abrirNovo} label="Novo pedido" />
+          <AddButton onClick={() => router.push('/operacional/pedidos-venda/novo')} label="Novo pedido" />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <SearchField value={busca} onChange={setBusca} placeholder="Pesquisar por cliente ou número..." />
-          <FilterSelect value={filtro} onChange={setFiltro} label="Filtrar por status" options={FILTRO_STATUS} />
-          {(busca || filtro !== 'todos') && (
+          <FilterSelect value={filtro} onChange={setFiltro} label="Filtrar por etapa" options={FILTRO_STATUS} />
+          {filtrando && (
             <FilterResult total={visiveis.length} onClear={() => { setBusca(''); setFiltro('todos') }} />
           )}
         </div>
 
-        <ul className="flex flex-col gap-3">
-          {visiveis.length === 0 && (
-            <ListEmpty>{orders.length === 0 ? 'Crie o primeiro pedido de venda.' : 'Nenhum pedido encontrado.'}</ListEmpty>
-          )}
-          {visiveis.map((o) => {
-            const next = STATUS_FLOW[o.status]
-            const isBusy = avancandoId === o.id
-            const daOS = !!o.service_order_id
-            const incompleto = (!o.vendedor_id || !o.forma_pagamento) && o.status !== 'cancelado' && o.status !== 'recusado'
-            return (
-              <ListItem
-                key={o.id}
-                icon="briefcase"
-                title={`Pedido #${String(o.numero).padStart(3, '0')}`}
-                subtitle={[
-                  o.cliente?.nome ?? 'Sem cliente',
-                  o.vendedor?.nome && `vendedor ${o.vendedor.nome}`,
-                  formatDate(o.data),
-                  o.forma_pagamento && FORMA_LABELS[o.forma_pagamento],
-                ].filter(Boolean).join(' · ')}
-                aside={
-                  <>
-                    <span className="text-sm font-semibold tabular-nums whitespace-nowrap" style={{ color: 'var(--color-text-primary)' }}>{formatBRL(o.valor_total)}</span>
-                    {daOS && <Selo texto="Gerado por OS" fundo="#F3F4F6" cor="#4B5563" />}
-                    {incompleto && <Selo texto="Incompleto" fundo="#FEF9E7" cor="#9A7D0A" />}
-                    <Selo {...STATUS_SELO[o.status]} />
-                  </>
-                }
-                onClick={() => router.push(daOS ? `/operacional/ordens-de-servico/${o.service_order_id}` : `/operacional/pedidos-venda/${o.id}`)}
-                actionsLabel={`pedido #${o.numero}`}
-                actions={daOS ? [
-                  { icon: 'briefcase', label: 'Abrir ordem de serviço', onClick: () => router.push(`/operacional/ordens-de-servico/${o.service_order_id}`) },
-                ] : [
-                  { icon: 'eye', label: 'Visualizar', onClick: () => router.push(`/operacional/pedidos-venda/${o.id}`) },
-                  ...(next ? [{ icon: 'check' as const, label: STATUS_NEXT_LABEL[o.status], disabled: isBusy, onClick: () => handleAvancar(o) }] : []),
-                  { icon: 'pencil', label: 'Editar', onClick: () => abrirEdicao(o) },
-                  { icon: 'trash', label: 'Excluir', tone: 'danger', onClick: () => setExcluir(o) },
-                ]}
-              />
-            )
-          })}
-        </ul>
+        {visiveis.length === 0 ? (
+          <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm" style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-muted)' }}>
+            {orders.length === 0 ? 'Crie o primeiro pedido de venda.' : 'Nenhum pedido encontrado.'}
+          </p>
+        ) : (
+          <div className={TABLE_WRAPPER_CLASS}>
+            <table className="w-full text-sm">
+              <thead style={TABLE_HEAD_STYLE}>
+                <tr>
+                  <Th col="pedido">Pedido</Th>
+                  <Th col="data">Data</Th>
+                  <Th col="etapa">Etapa</Th>
+                  <Th col="valor" direita>Valor</Th>
+                  <th className={TH_CLASS}><span className="sr-only">Ações</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {visiveis.map((o) => {
+                  const os = daOS(o)
+                  const prox = PROXIMA[o.status]
+                  const ocupado = processando === o.id
+                  return (
+                    <tr key={o.id} className={`${ROW_CLASS} cursor-pointer`} style={{ ...ROW_STYLE, opacity: inativo(o) ? 0.6 : 1 }} onClick={() => abrir(o)}>
+                      <td className="px-4 py-3">
+                        <div className="min-w-[220px]">
+                          <p className="font-semibold truncate" style={{ color: 'var(--color-text-primary)' }}>
+                            {numPedido(o.numero)} · {o.cliente?.nome ?? 'Sem cliente'}
+                          </p>
+                          <p className="text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>
+                            {[o.vendedor?.nome && `Vendedor ${o.vendedor.nome}`, o.forma_pagamento && (FORMA_LABELS[o.forma_pagamento] ?? o.forma_pagamento)].filter(Boolean).join(' · ') || 'Sem vendedor e forma de pagamento'}
+                          </p>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">{dataBr(o.data)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          <SeloPedido status={o.status} />
+                          {os && <Selo texto="Gerado por OS" fundo="#F3F4F6" cor="#4B5563" />}
+                          {faltando(o).length > 0 && <Selo texto="Incompleto" fundo="#FEF9E7" cor="#9A7D0A" />}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-right font-semibold tabular-nums">{brl(o.valor_total)}</td>
+                      <td className="px-2 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <ActionMenu
+                          label={`Ações do pedido ${numPedido(o.numero)}`}
+                          items={os ? [
+                            { icon: 'briefcase', label: 'Abrir ordem de serviço', onClick: () => abrir(o) },
+                          ] : [
+                            { icon: 'eye', label: 'Visualizar', onClick: () => abrir(o) },
+                            ...(prox ? [{ icon: 'check' as const, label: prox.rotulo, disabled: ocupado, onClick: () => avancar(o) }] : []),
+                            ...(o.status === 'orcamento' ? [{ icon: 'eye-off' as const, label: 'Cliente recusou', disabled: ocupado, onClick: () => recusar(o) }] : []),
+                            { icon: 'pencil', label: 'Editar', onClick: () => router.push(`/operacional/pedidos-venda/${o.id}/editar`) },
+                            ...(podeCancelar(o) ? [{ icon: 'eye-off' as const, label: 'Cancelar', disabled: ocupado, onClick: () => pedirCancelamento(o) }] : []),
+                            ...(podeReativar(o) ? [{ icon: 'check' as const, label: 'Reativar', disabled: ocupado, onClick: () => reativar(o) }] : []),
+                            { icon: 'trash', label: 'Excluir', tone: 'danger', onClick: () => setExcluir(o) },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      <ModalPedidoVenda open={modalOpen} onClose={() => setModalOpen(false)} companyId={companyId} order={editingOrder} contacts={contacts} products={products} vendedores={vendedores} />
+      {dialogo}
 
       <ConfirmDialog
         open={!!excluir}
@@ -183,7 +179,7 @@ export function PedidosVendaClient({ orders, contacts, products, vendedores, com
         loading={excluindo}
         title="Excluir pedido"
         confirmLabel="Excluir"
-        message={<p>Excluir o pedido <strong>#{excluir ? String(excluir.numero).padStart(3, '0') : ''}</strong>?</p>}
+        message={<p>Excluir o pedido <strong>{excluir ? numPedido(excluir.numero) : ''}</strong>?</p>}
       />
     </>
   )

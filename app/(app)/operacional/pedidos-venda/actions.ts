@@ -47,15 +47,21 @@ export async function createSaleOrderAction(companyId: string, formData: FormDat
   if (!user) return { error: 'Não autenticado' }
 
   const fields = parsePedidoFields(formData)
+  if (fields.status === 'entregue') return { error: ENTREGUE_SO_PELO_BOTAO }
   const admin = createAdminClient()
-  const { error } = await admin
+  const { data: criado, error } = await admin
     .from('sale_orders')
     .insert({ company_id: companyId, ...fields })
+    .select('id')
+    .single()
 
   if (error) return { error: error.message }
   revalidatePath('/operacional/pedidos-venda')
-  return { success: true }
+  return { success: true, id: criado.id as string }
 }
+
+// "Entregue" baixa o estoque e lança o recebimento: só acontece pelo botão Marcar entregue (updateSaleOrderStatusAction)
+const ENTREGUE_SO_PELO_BOTAO = 'Para marcar como entregue, use o botão "Marcar entregue" na página do pedido: é ele que baixa o estoque e lança o recebimento.'
 
 const GERADO_PELA_OS = 'Este pedido é gerado automaticamente pela Ordem de Serviço. Edite por lá.'
 
@@ -75,10 +81,14 @@ export async function updateSaleOrderAction(orderId: string, formData: FormData)
   if (await bloqueadoPorOS(admin, orderId)) return { error: GERADO_PELA_OS }
 
   const fields = parsePedidoFields(formData)
+  const { data: atual } = await admin.from('sale_orders').select('status').eq('id', orderId).single()
+  if (fields.status === 'entregue' && atual?.status !== 'entregue') return { error: ENTREGUE_SO_PELO_BOTAO }
+  if (atual?.status === 'entregue' && fields.status !== 'entregue') return { error: 'Pedido já entregue não muda de etapa: o estoque e o recebimento já foram lançados.' }
   const { error } = await admin.from('sale_orders').update(fields).eq('id', orderId)
 
   if (error) return { error: error.message }
   revalidatePath('/operacional/pedidos-venda')
+  revalidatePath(`/operacional/pedidos-venda/${orderId}`)
   return { success: true }
 }
 
@@ -91,6 +101,12 @@ export async function updateSaleOrderStatusAction(orderId: string, status: strin
 
   const admin = createAdminClient()
   if (await bloqueadoPorOS(admin, orderId)) return { error: GERADO_PELA_OS }
+
+  // Cancelar não desfaz baixa de estoque nem o recebimento lançado: por isso pedido entregue não cancela
+  if (status === 'cancelado') {
+    const { data: atual } = await admin.from('sale_orders').select('status').eq('id', orderId).single()
+    if (atual?.status === 'entregue') return { error: 'Pedido já entregue não pode ser cancelado.' }
+  }
 
   // Ao marcar como entregue → gera lançamento de recebimento no fluxo de caixa + baixa o estoque
   if (status === 'entregue') {
@@ -187,7 +203,31 @@ export async function updateSaleOrderStatusAction(orderId: string, status: strin
   if (error) return { error: error.message }
 
   revalidatePath('/operacional/pedidos-venda')
+  revalidatePath(`/operacional/pedidos-venda/${orderId}`)
   revalidatePath('/financeiro/fluxo-de-caixa')
+  return { success: true }
+}
+
+// Reativar um pedido cancelado ou recusado: volta para Orçamento (sem efeito no estoque nem no financeiro)
+export async function reativarSaleOrderAction(orderId: string) {
+  const negado = await semAcesso('operacional.pedidos-venda')
+  if (negado) return negado
+
+  const user = await getAuthUser()
+  if (!user) return { error: 'Não autenticado' }
+
+  const admin = createAdminClient()
+  if (await bloqueadoPorOS(admin, orderId)) return { error: GERADO_PELA_OS }
+
+  const { data: atual } = await admin.from('sale_orders').select('status').eq('id', orderId).single()
+  if (!atual) return { error: 'Pedido não encontrado.' }
+  if (atual.status !== 'cancelado' && atual.status !== 'recusado') return { error: 'Só um pedido cancelado ou recusado pode ser reativado.' }
+
+  const { error } = await admin.from('sale_orders').update({ status: 'orcamento' }).eq('id', orderId)
+  if (error) return { error: error.message }
+
+  revalidatePath('/operacional/pedidos-venda')
+  revalidatePath(`/operacional/pedidos-venda/${orderId}`)
   return { success: true }
 }
 
