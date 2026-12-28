@@ -3,7 +3,7 @@ import type { createAdminClient } from '@/lib/supabase/server'
 // Integração CRM ↔ Agenda principal (resposta do Rodrigo, 17/12/2026): a "Reunião marcada" não
 // tem agenda própria do CRM — é um evento comum da Agenda principal (tabela reminders) linkado ao
 // lead por reminders.crm_lead_id. Agendar avança a etapa; cancelar a única reunião futura reverte.
-// Puro: chamado tanto de app/(app)/calendario/actions.ts quanto de app/(app)/marketing/crm/actions.ts.
+// Puro: chamado de app/(app)/calendario/actions.ts (criar e excluir evento ligado ao lead).
 
 type Admin = ReturnType<typeof createAdminClient>
 

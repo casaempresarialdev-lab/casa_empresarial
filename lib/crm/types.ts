@@ -26,4 +26,18 @@ export const ETAPA_LABEL: Record<EtapaLead, string> = {
 
 export const isEtapaFunil = (e: EtapaLead) => ETAPAS_FUNIL.some((x) => x.key === e)
 
-export const ORIGENS_LEAD = ['Indicação', 'Instagram', 'Facebook', 'WhatsApp', 'Site', 'Evento', 'Outro'] as const
+/** Origens do protótipo do Rodrigo (item 1 do PDF, dez/2026). Leads antigos com outra origem continuam exibindo o texto gravado. */
+export const ORIGENS_LEAD = ['Email marketing', 'Instagram', 'YouTube', 'Indicação', 'Site', 'WhatsApp', 'Outro'] as const
+
+/** Origem para exibir: "Outro: feira da cidade" quando a origem é Outro e o meio foi informado */
+export function origemTexto(origem: string | null, origemOutro?: string | null) {
+  if (!origem) return 'Não informada'
+  return origem === 'Outro' && origemOutro ? `Outro: ${origemOutro}` : origem
+}
+
+/** Selo da etapa no protótipo: verde nas etapas avançadas, vermelho em não confirmado, amarelo no resto */
+export function corEtapa(e: EtapaLead): { fundo: string; cor: string } {
+  if (e === 'reuniao_marcada' || e === 'proposta_enviada' || e === 'proposta_aprovada' || e === 'convertido') return { fundo: '#DCFCE7', cor: '#15803D' }
+  if (e === 'nao_confirmado') return { fundo: '#FEE2E2', cor: '#B91C1C' }
+  return { fundo: '#FEF3C7', cor: '#B45309' }
+}
