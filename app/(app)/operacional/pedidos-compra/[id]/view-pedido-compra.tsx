@@ -3,6 +3,16 @@
 import { useRouter } from 'next/navigation'
 import type { PurchaseOrder } from '../queries'
 import { Breadcrumb } from '@/components/layout/breadcrumb'
+import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
+import { TABLE_HEAD_STYLE, TABLE_WRAPPER_CLASS, TH_CLASS, ROW_CLASS, ROW_STYLE } from '@/components/ui/table-styles'
+import { SeloPedido, numPedido as rotuloPedido, nItens, podeCancelar, useAcoesPedido } from '../components/pc-ui'
+
+// Página do pedido de compra (protótipo: "← Voltar para Pedidos de Compra", "#009 · Fornecedor",
+// etapa, Editar e Cancelar, caixas Valor / Data / Solicitado por / Itens, cartões Itens do pedido
+// e Observações). Mantém o Baixar PDF e o Marcar recebido que o sistema já tinha.
+
+const NI = 'Não informado'
 
 const STATUS_LABELS: Record<string, string> = {
   aguardando_aprovacao: 'Aguardando aprovação',
@@ -10,14 +20,6 @@ const STATUS_LABELS: Record<string, string> = {
   recusado: 'Recusado',
   recebido: 'Recebido',
   cancelado: 'Cancelado',
-}
-
-const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
-  aguardando_aprovacao: { bg: '#FEF9E7', text: '#D4AC0D' },
-  aprovado:   { bg: '#EBF5FB', text: '#2471A3' },
-  recusado:   { bg: '#FDEDEC', text: '#C0392B' },
-  recebido:   { bg: '#E9F7EF', text: '#1E8449' },
-  cancelado:  { bg: '#F2F3F4', text: '#717D7E' },
 }
 
 function formatBRL(val: number) {
@@ -42,6 +44,28 @@ function formatCnpj(cnpj: string | null | undefined) {
   return cnpj
 }
 
+function Card({ titulo, children, className = '' }: { titulo: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`app-card p-5 ${className}`}>
+      <h2 className="font-bold mb-3" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>{titulo}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Linhas({ itens }: { itens: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(110px,170px)_1fr] gap-x-4 gap-y-2 text-sm">
+      {itens.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt style={{ color: 'var(--color-text-muted)' }}>{k}</dt>
+          <dd className="break-words min-w-0" style={{ color: 'var(--color-text-primary)' }}>{v || NI}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 interface Props {
   order: PurchaseOrder
   companyName: string
@@ -50,32 +74,10 @@ interface Props {
 
 export function ViewPedidoCompra({ order, companyName, companyCnpj }: Props) {
   const router = useRouter()
-  const colors = STATUS_COLORS[order.status] ?? { bg: '#F2F3F4', text: '#717D7E' }
-
-  const sectionTitle: React.CSSProperties = {
-    color: 'var(--color-primary-darker)',
-    fontSize: '0.8rem',
-    fontWeight: 600,
-    marginBottom: 12,
-    paddingBottom: 6,
-    borderBottom: '1px solid var(--color-bg-surface)',
-  }
-
-  const fieldLabel: React.CSSProperties = {
-    color: 'var(--color-text-muted)',
-    fontSize: '0.7rem',
-    fontWeight: 500,
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-    marginBottom: 2,
-    display: 'block',
-  }
-
-  const fieldValue: React.CSSProperties = {
-    color: 'var(--color-text-primary)',
-    fontSize: '0.875rem',
-    fontWeight: 500,
-  }
+  const { pedirCancelamento, marcarRecebido, reativar, processando, dialogo } = useAcoesPedido()
+  const fornecedor = order.fornecedor?.nome ?? 'Sem fornecedor'
+  const titulo = `${rotuloPedido(order.numero)} · ${fornecedor}`
+  const ocupado = processando === order.id
 
   function handleDownloadPDF() {
     const win = window.open('', '_blank')
@@ -213,142 +215,108 @@ export function ViewPedidoCompra({ order, companyName, companyCnpj }: Props) {
 
   return (
     <div>
-      {/* Cabeçalho */}
-      <div className="flex items-center gap-3 mb-6">
-        <button
-          onClick={() => router.push('/operacional/pedidos-compra')}
-          className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-          style={{ color: 'var(--color-text-muted)' }}
-        >
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M11 14L6 9l5-5" />
-          </svg>
-        </button>
-        {/* Título, status e PDF (à direita, antes da barra de ferramentas); breadcrumb na linha de baixo */}
-        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>
-            Pedido #{String(order.numero).padStart(3, '0')}
-          </h1>
-          <span
-            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-            style={{ backgroundColor: colors.bg, color: colors.text }}
-          >
-            {STATUS_LABELS[order.status]}
-          </span>
-          <div className="ml-auto md:mr-26 flex items-center gap-4">
-            <button
-              onClick={handleDownloadPDF}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-              style={{ backgroundColor: 'var(--color-primary-darker)', color: 'white' }}
-            >
-              <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M7.5 10V2M4 7l3.5 3.5L11 7" />
-                <path d="M1 12h13" />
-              </svg>
-              Baixar PDF
-            </button>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-6">
+        <h1 className="text-3xl font-extrabold animate-enter" style={{ fontFamily: 'Manrope', color: 'var(--color-brand)' }}>Pedidos de Compra</h1>
+        <Breadcrumb current={`Pedido ${rotuloPedido(order.numero)}`} />
+      </div>
+
+      <button type="button" onClick={() => router.push('/operacional/pedidos-compra')} className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--color-text-secondary)' }}>
+        <Icon name="chevron-left" size={14} /> Voltar para <b>Pedidos de Compra</b>
+      </button>
+
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+        <div className="min-w-0">
+          <h2 className="text-2xl font-extrabold break-words" style={{ fontFamily: 'Manrope', color: 'var(--color-text-primary)' }}>{titulo}</h2>
+          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Pedido de compra</p>
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            <SeloPedido status={order.status} />
           </div>
-          <Breadcrumb />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={handleDownloadPDF}>Baixar PDF</Button>
+          <Button type="button" variant="secondary" onClick={() => router.push(`/operacional/pedidos-compra/${order.id}/editar`)}>Editar</Button>
+          {order.status === 'aprovado' && (
+            <Button type="button" onClick={() => marcarRecebido(order)} loading={ocupado}>Marcar recebido</Button>
+          )}
+          {podeCancelar(order) && (
+            <Button type="button" variant="danger" onClick={() => pedirCancelamento(order)} disabled={ocupado}>Cancelar</Button>
+          )}
+          {order.status === 'cancelado' && (
+            <Button type="button" onClick={() => reativar(order)} loading={ocupado}>Reativar</Button>
+          )}
         </div>
       </div>
 
       <div className="space-y-4">
-        {/* Fornecedor */}
-        <div className="app-card p-6">
-          <p style={sectionTitle}>Fornecedor</p>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-            <div>
-              <span style={fieldLabel}>{order.fornecedor?.tipo === 'PJ' ? 'Razão Social' : 'Nome'}</span>
-              <span style={fieldValue}>{order.fornecedor?.nome ?? '—'}</span>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {([
+            ['Valor', formatBRL(order.valor_total)],
+            ['Data', formatDate(order.data)],
+            ['Solicitado por', order.solicitante?.name ?? '—'],
+            ['Itens', nItens(order.itens.length)],
+          ] as const).map(([k, v]) => (
+            <div key={k} className="app-card p-4 text-center">
+              <span className="block text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>{k}</span>
+              <span className="text-xl font-bold break-words" style={{ color: 'var(--color-text-primary)' }}>{v}</span>
             </div>
-            <div>
-              <span style={fieldLabel}>CNPJ / CPF</span>
-              <span style={fieldValue}>{formatCnpj(order.fornecedor?.cpf_cnpj)}</span>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Dados */}
-        <div className="app-card p-6">
-          <p style={sectionTitle}>Dados do Pedido</p>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-            <div>
-              <span style={fieldLabel}>Status</span>
-              <span style={fieldValue}>{STATUS_LABELS[order.status]}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>Nº da Nota Fiscal</span>
-              <span style={fieldValue}>{order.numero_nota ?? '—'}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>Data do Pedido</span>
-              <span style={fieldValue}>{formatDate(order.data)}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>Previsão de Entrega</span>
-              <span style={fieldValue}>{formatDate(order.data_entrega)}</span>
-            </div>
-            <div>
-              <span style={fieldLabel}>Solicitado por</span>
-              <span style={fieldValue}>{order.solicitante?.name ?? '—'}</span>
-            </div>
-            {order.decidido_em && (
-              <div>
-                <span style={fieldLabel}>{order.status === 'recusado' ? 'Recusado por' : 'Aprovado por'}</span>
-                <span style={fieldValue}>{order.decisor?.name ?? '—'} em {formatDate(order.decidido_em.slice(0, 10))}</span>
-              </div>
-            )}
-            {order.status === 'recusado' && order.motivo_recusa && (
-              <div className="col-span-2">
-                <span style={fieldLabel}>Motivo da recusa</span>
-                <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>{order.motivo_recusa}</p>
-              </div>
-            )}
-            {order.observacao && (
-              <div className="col-span-2">
-                <span style={fieldLabel}>Observação</span>
-                <p className="text-sm mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>{order.observacao}</p>
-              </div>
-            )}
-          </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card titulo="Fornecedor">
+            <Linhas itens={[
+              [order.fornecedor?.tipo === 'PJ' ? 'Razão social' : 'Nome', order.fornecedor?.nome],
+              ['CPF ou CNPJ', order.fornecedor?.cpf_cnpj ? formatCnpj(order.fornecedor.cpf_cnpj) : null],
+            ]} />
+          </Card>
+          <Card titulo="Dados do pedido">
+            <Linhas itens={[
+              ['Previsão de entrega', order.data_entrega ? formatDate(order.data_entrega) : null],
+              ['Nota fiscal', order.numero_nota],
+              ...(order.decidido_em
+                ? [[order.status === 'recusado' ? 'Recusado por' : 'Aprovado por', `${order.decisor?.name ?? '—'} em ${formatDate(order.decidido_em.slice(0, 10))}`] as [string, React.ReactNode]]
+                : []),
+              ...(order.status === 'recusado' && order.motivo_recusa ? [['Motivo da recusa', order.motivo_recusa] as [string, React.ReactNode]] : []),
+            ]} />
+          </Card>
         </div>
 
-        {/* Itens */}
-        <div className="app-card p-6">
-          <p style={sectionTitle}>Itens do Pedido</p>
+        <Card titulo="Itens do pedido">
           {order.itens.length === 0 ? (
-            <p className="text-sm text-center py-4" style={{ color: 'var(--color-text-muted)' }}>Nenhum item.</p>
+            <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm" style={{ borderColor: 'var(--color-card-border)', color: 'var(--color-text-muted)' }}>Nenhum item.</p>
           ) : (
-            <div>
+            <div className={TABLE_WRAPPER_CLASS}>
               <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b" style={{ borderColor: 'var(--color-bg-surface)' }}>
-                    <th className="text-left pb-2 font-medium" style={{ color: 'var(--color-text-secondary)' }}>Item</th>
-                    <th className="text-right pb-2 font-medium" style={{ color: 'var(--color-text-secondary)' }}>Qtd</th>
-                    <th className="text-right pb-2 font-medium" style={{ color: 'var(--color-text-secondary)' }}>Preço Unit.</th>
-                    <th className="text-right pb-2 font-medium" style={{ color: 'var(--color-text-secondary)' }}>Subtotal</th>
+                <thead style={TABLE_HEAD_STYLE}>
+                  <tr>
+                    <th className={TH_CLASS}>Item</th>
+                    <th className={`${TH_CLASS} text-right`}>Qtd.</th>
+                    <th className={`${TH_CLASS} text-right`}>Unitário</th>
+                    <th className={`${TH_CLASS} text-right`}>Subtotal</th>
                   </tr>
                 </thead>
                 <tbody>
                   {order.itens.map((item, idx) => (
-                    <tr key={idx} className="border-b" style={{ borderColor: 'var(--color-bg-surface)' }}>
-                      <td className="py-2.5" style={{ color: 'var(--color-text-primary)' }}>{item.nome}</td>
-                      <td className="py-2.5 text-right" style={{ color: 'var(--color-text-secondary)' }}>{item.qtd}</td>
-                      <td className="py-2.5 text-right" style={{ color: 'var(--color-text-secondary)' }}>{formatBRL(item.preco_unitario)}</td>
-                      <td className="py-2.5 text-right font-medium" style={{ color: 'var(--color-text-primary)' }}>{formatBRL(item.subtotal)}</td>
+                    <tr key={idx} className={ROW_CLASS} style={ROW_STYLE}>
+                      <td className="px-[14px] py-3 font-medium" style={{ color: 'var(--color-text-primary)' }}>{item.nome}</td>
+                      <td className="px-[14px] py-3 text-right tabular-nums">{item.qtd}</td>
+                      <td className="px-[14px] py-3 text-right tabular-nums">{formatBRL(item.preco_unitario)}</td>
+                      <td className="px-[14px] py-3 text-right tabular-nums font-semibold">{formatBRL(item.subtotal)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <div className="flex justify-end pt-3 mt-2 border-t" style={{ borderColor: 'var(--color-bg-surface)' }}>
-                <span className="font-bold text-base" style={{ color: 'var(--color-text-primary)' }}>
-                  Total: {formatBRL(order.valor_total)}
-                </span>
-              </div>
+              <p className="text-right font-bold pt-3" style={{ color: 'var(--color-text-primary)' }}>Total: {formatBRL(order.valor_total)}</p>
             </div>
           )}
-        </div>
+        </Card>
+
+        <Card titulo="Observações">
+          <p className="text-sm whitespace-pre-wrap" style={{ color: order.observacao ? 'var(--color-text-primary)' : 'var(--color-text-muted)' }}>{order.observacao || 'Nenhuma observação.'}</p>
+        </Card>
       </div>
+
+      {dialogo}
     </div>
   )
 }

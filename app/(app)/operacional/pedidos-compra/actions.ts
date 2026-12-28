@@ -38,13 +38,16 @@ export async function createPurchaseOrderAction(companyId: string, formData: For
   const fields = parsePedidoFields(formData)
 
   const admin = createAdminClient()
-  const { error } = await admin
+  const { data: criado, error } = await admin
     .from('purchase_orders')
     .insert({ company_id: companyId, ...fields, status: 'aguardando_aprovacao', solicitado_por_id: user.id })
+    .select('id')
+    .single()
 
   if (error) return { error: error.message }
   revalidatePath('/operacional/pedidos-compra')
-  return { success: true }
+  revalidatePath('/financeiro/pagamentos')
+  return { success: true, id: criado.id as string }
 }
 
 // Editar nunca muda o status — exceto um pedido recusado, que volta a aguardar aprovação ("o status só muda em Pagamentos")
@@ -68,6 +71,31 @@ export async function updatePurchaseOrderAction(orderId: string, formData: FormD
 
   if (error) return { error: error.message }
   revalidatePath('/operacional/pedidos-compra')
+  revalidatePath(`/operacional/pedidos-compra/${orderId}`)
+  revalidatePath('/financeiro/pagamentos')
+  return { success: true }
+}
+
+// Reativar um pedido cancelado: volta para "Aguardando aprovação" e passa de novo pelo financeiro em Pagamentos
+export async function reativarPurchaseOrderAction(orderId: string) {
+  const negado = await semAcesso('operacional.pedidos-compra')
+  if (negado) return negado
+
+  const user = await getAuthUser()
+  if (!user) return { error: 'Não autenticado' }
+
+  const admin = createAdminClient()
+  const { data: order } = await admin.from('purchase_orders').select('status').eq('id', orderId).single()
+  if (!order) return { error: 'Pedido não encontrado.' }
+  if (order.status !== 'cancelado') return { error: 'Só um pedido cancelado pode ser reativado.' }
+
+  const { error } = await admin.from('purchase_orders').update({
+    status: 'aguardando_aprovacao', motivo_recusa: null, decidido_por_id: null, decidido_em: null,
+  }).eq('id', orderId)
+  if (error) return { error: error.message }
+
+  revalidatePath('/operacional/pedidos-compra')
+  revalidatePath(`/operacional/pedidos-compra/${orderId}`)
   revalidatePath('/financeiro/pagamentos')
   return { success: true }
 }
@@ -150,6 +178,8 @@ export async function updatePurchaseOrderStatusAction(orderId: string, status: s
   if (error) return { error: error.message }
 
   revalidatePath('/operacional/pedidos-compra')
+  revalidatePath(`/operacional/pedidos-compra/${orderId}`)
+  revalidatePath('/financeiro/pagamentos')
   revalidatePath('/financeiro/fluxo-de-caixa')
   return { success: true }
 }

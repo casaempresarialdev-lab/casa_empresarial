@@ -1,7 +1,7 @@
-﻿import { cookies } from 'next/headers'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getPurchaseOrders, getContacts, getActiveProducts } from './queries'
+import { getPurchaseOrders } from './queries'
 import { PedidosCompraClient } from './components/pedidos-compra-client'
 import { exigirAcessoPagina } from '@/lib/auth/acesso'
 
@@ -18,20 +18,11 @@ export default async function PedidosCompraPage() {
   const companyId = cookieStore.get('active_company_id')?.value
   if (!companyId) redirect('/empresa')
 
-  const [orders, contacts, products] = await Promise.all([
-    getPurchaseOrders(companyId),
-    getContacts(companyId),
-    getActiveProducts(companyId),
-  ])
+  const orders = await getPurchaseOrders(companyId)
 
   return (
     <div className="w-full">
-      <PedidosCompraClient
-        orders={orders}
-        contacts={contacts}
-        products={products}
-        companyId={companyId}
-      />
+      <PedidosCompraClient orders={orders} />
     </div>
   )
 }
